@@ -1174,3 +1174,8 @@ html, body { overscroll-behavior-y: none; }
 /* v4.1 insights summary: tabular numbers, hairline only, no box */
 .inkforge-insights { font-variant-numeric: tabular-nums; line-height: 1.55; }
 @media print { .inkforge-insights { color: #000; } }
+
+/* v4.3 component inventory: hairline text line in export sheet, no box. */
+.inkforge-inventory { border-top: 1px solid rgb(136 214 175 / 16%); padding-top: 0.5rem; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .inkforge-inventory { font-size: 0.82rem; line-height: 1.5; } }
+@media print { .inkforge-inventory { border-top-color: #999; } }

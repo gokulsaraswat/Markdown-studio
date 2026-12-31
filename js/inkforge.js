@@ -1255,6 +1255,28 @@
     });
     return out.join('\n');
   }
+  /* Component inventory (platform mdxComponentInventory parity): allowlisted
+     usages only, nested included, registry order. Fenced examples are text
+     segments in scanComponents, so they never count. Junk -> []. */
+  function componentInventory(source) {
+    var counts = {};
+    var walk = function (text, depth) {
+      if (depth > 8) return;
+      scanComponents(text).forEach(function (seg) {
+        if (seg.type !== 'component' || !ALLOWED[seg.name]) return;
+        counts[seg.name] = (counts[seg.name] || 0) + 1;
+        if (seg.children) walk(seg.children, depth + 1);
+      });
+    };
+    try { walk(String(source == null ? '' : source).slice(0, 2000000), 0); } catch (e) {}
+    return COMPONENTS.filter(function (c) { return counts[c.name]; })
+      .map(function (c) { return { name: c.name, count: counts[c.name] }; });
+  }
+  function formatComponentInventory(source) {
+    return componentInventory(source).map(function (e) {
+      return e.name + (e.count > 1 ? ' \u00d7' + e.count : '');
+    }).join(' \u00b7 ');
+  }
   function loadPaletteList(key) {
     try {
       var raw = global.localStorage && global.localStorage.getItem(key);
@@ -1610,6 +1632,7 @@
       });
       action('⧉ Copy embeds list', function () { copyText(result.embedsJson, function (ok) { toast(ok ? 'Embeds list copied (' + result.embeds.length + ').' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
       action('⧉ Copy outline', function () { var outline = documentOutline(options.source || ''); if (!outline) { toast('No headings yet — add ## sections first.', 'error'); return; } copyText(outline, function (ok) { toast(ok ? 'Outline copied (' + outline.split('\n').length + ' headings).' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
+      action('⧉ Copy component inventory', function () { var inv = formatComponentInventory(options.source || ''); if (!inv) { toast('No MDX components yet — insert one from the palette first.', 'error'); return; } copyText(inv, function (ok) { toast(ok ? 'Component inventory copied.' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
       action('⧉ Copy insights summary', function () { copyText(formatInsightsSummary(documentInsights(options.source || ''), result.frontmatter && result.frontmatter.title), function (ok) { toast(ok ? 'Insights summary copied.' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
       body.appendChild(actions);
 
@@ -1647,6 +1670,8 @@
       var stats = el('p', 'inkforge-insights', formatInsightsSummary(ins) +
         ' · ' + ins.characters + ' characters · ' + ins.sentences + ' sentences');
       healthWrap.appendChild(stats);
+      var invLine = formatComponentInventory(options.source || '');
+      if (invLine) healthWrap.appendChild(el('p', 'inkforge-insights inkforge-inventory', 'Components: ' + invLine));
       body.appendChild(healthWrap);
       section('Frontmatter', result.frontmatterYaml.trim());
       section('Embeds (' + result.embeds.length + ')', result.embedsJson);
@@ -1773,6 +1798,8 @@
     documentInsights: documentInsights,
     formatInsightsSummary: formatInsightsSummary,
     documentOutline: documentOutline,
+    componentInventory: componentInventory,
+    formatComponentInventory: formatComponentInventory,
     encodeHandoff: encodeHandoff,
     decodeHandoff: decodeHandoff,
     slugify: slugify,

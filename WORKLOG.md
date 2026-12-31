@@ -193,3 +193,6 @@ Next: Phase 1 = Vite + ES modules + React 19 refactor with an identical walk fin
 ## 2026-12-31 — v4.1 insights summary (feature round)
 - Export sheet: ⧉ Copy insights summary (one-line words/min/headings/links/images/code/MDX/tasks, title-prefixed); insights line now also shows characters + sentences (Hindi danda counted). Pure `formatInsightsSummary`, junk-safe. Tabular-number hairline polish, no box.
 - SW v42. Tests 38/38.
+
+## 2027-01-01 — v4.3 component inventory (SW v44)
+- Export sheet: Components inventory line (hairline, de-boxed) + Copy component inventory; `componentInventory`/`formatComponentInventory` mirror platform `mdxComponentInventory` (18 registry order, nested counted, fenced/unknown excluded). Nothing removed. Tests 40/40.
