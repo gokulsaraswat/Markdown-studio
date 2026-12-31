@@ -216,7 +216,10 @@
 
   function readStoredSettings() {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      var parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      // A stored array/string/number is not settings; callers read
+      // fields off it and React would choke on object fileNames etc.
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     } catch (error) {
       console.warn('Unable to read saved state.', error);
       return {};
@@ -227,14 +230,20 @@
     var normalized = text || '';
     var words = null;
     try {
-      words = normalized.trim().match(/[\p{L}\p{N}_'-]+/gu);
+      // \p{M}: Hindi matras are marks, not letters — without them one
+      // Hindi word counted as several fragments.
+      words = normalized.trim().match(/[\p{L}\p{N}\p{M}_'-]+/gu);
     } catch (error) {
       words = normalized.trim().match(/[A-Za-z0-9_'-]+/g);
     }
+    // Code points, not UTF-16 units: an emoji is one character.
+    var pairs = (normalized.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g) || []).length;
+    var noSpaces = normalized.replace(/\s/g, '');
+    var noSpacePairs = (noSpaces.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g) || []).length;
     return {
       words: words ? words.length : 0,
-      characters: normalized.length,
-      charactersNoSpaces: normalized.replace(/\s/g, '').length,
+      characters: normalized.length - pairs,
+      charactersNoSpaces: noSpaces.length - noSpacePairs,
       lines: normalized.split(/\n/).length,
       readingMinutes: normalized.trim() ? Math.max(1, Math.ceil((words ? words.length : 0) / 220)) : 0
     };
@@ -263,13 +272,15 @@
     if (!isoString) {
       return 'not saved yet';
     }
+    var date = new Date(isoString);
+    if (isNaN(date.getTime())) return 'not saved yet';
     try {
       return new Intl.DateTimeFormat(undefined, {
         hour: '2-digit',
         minute: '2-digit'
-      }).format(new Date(isoString));
+      }).format(date);
     } catch (error) {
-      return isoString;
+      return 'not saved yet';
     }
   }
 
@@ -277,15 +288,17 @@
     if (!isoString) {
       return 'not available';
     }
+    var date = new Date(isoString);
+    if (isNaN(date.getTime())) return 'not available';
     try {
       return new Intl.DateTimeFormat(undefined, {
         month: 'short',
         day: 'numeric',
         hour: '2-digit',
         minute: '2-digit'
-      }).format(new Date(isoString));
+      }).format(date);
     } catch (error) {
-      return isoString;
+      return 'not available';
     }
   }
 
@@ -314,22 +327,43 @@
   }
 
   function slugifyHeading(text) {
-    return String(text || 'heading')
-      .toLowerCase()
-      .replace(/[^a-z0-9\s-]/g, '')
-      .trim()
-      .replace(/\s+/g, '-') || 'heading';
+    // Keep Unicode letters/numbers: a Hindi heading used to slugify to
+    // the same 'heading' as every other non-ASCII heading.
+    try {
+      return String(text || 'heading')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\p{M}\s-]/gu, '')
+        .trim()
+        .replace(/\s+/g, '-') || 'heading';
+    } catch (error) {
+      return String(text || 'heading').toLowerCase().replace(/[^a-z0-9\s-]/g, '')
+        .trim().replace(/\s+/g, '-') || 'heading';
+    }
   }
 
   function buildHeadingOutline(text) {
-    var lines = String(text || '').split(/\r?\n/);
+    var source = String(text || '');
+    var lines = source.split(/\r?\n/);
     var outline = [];
     var offset = 0;
-    var seen = {};
+    var seen = Object.create(null); // 'constructor' heading slug collided with Object.prototype
+    var fence = null; // {ch, len} while inside a fenced code block
 
     for (var i = 0; i < lines.length; i += 1) {
       var line = lines[i];
-      var match = /^(#{1,6})\s+(.+?)\s*$/.exec(line);
+      var fenceMatch = /^ {0,3}(`{3,}|~{3,})([^\n]*)$/.exec(line);
+      if (fence) {
+        if (fenceMatch && fenceMatch[1].charAt(0) === fence.ch &&
+            fenceMatch[1].length >= fence.len && !fenceMatch[2].trim()) fence = null;
+        offset += line.length + (source.charAt(offset + line.length) === '\r' ? 2 : 1);
+        continue;
+      }
+      if (fenceMatch && !(fenceMatch[1].charAt(0) === '`' && fenceMatch[2].indexOf('`') !== -1)) {
+        fence = { ch: fenceMatch[1].charAt(0), len: fenceMatch[1].length };
+        offset += line.length + (source.charAt(offset + line.length) === '\r' ? 2 : 1);
+        continue;
+      }
+      var match = /^ {0,3}(#{1,6})\s+(.+?)\s*$/.exec(line);
       if (match) {
         var raw = match[2].replace(/\s+#+\s*$/, '');
         var label = stripMarkdownFormatting(raw) || 'Heading';
@@ -343,7 +377,9 @@
           position: offset
         });
       }
-      offset += line.length + 1;
+      // CRLF: the separator is 2 chars; +1 drifted every outline jump
+      // earlier and earlier in a Windows-line-ending document.
+      offset += line.length + (source.charAt(offset + line.length) === '\r' ? 2 : 1);
     }
 
     return outline;
@@ -415,17 +451,24 @@
 
     for (var i = 0; i < items.length; i += 1) {
       var entry = items[i];
-      if (!entry || !entry.fileName) {
+      // Stored state is untrusted shape-wise: a numeric/object fileName,
+      // snippet or id would crash React rendering of the recents list.
+      if (!entry || typeof entry !== 'object' || typeof entry.fileName !== 'string' || !entry.fileName) {
         continue;
       }
+      var size = Number(entry.size);
+      var id = typeof entry.id === 'string' && entry.id ? entry.id.slice(0, 128) : (entry.fileName + '-' + i);
+      // Duplicate ids break React keys and the remove-by-id filter
+      // (removing one recent removed both).
+      if (normalized.some(function (r) { return r.id === id; })) continue;
       normalized.push({
-        id: entry.id || (entry.fileName + '-' + i),
-        fileName: entry.fileName,
-        updatedAt: entry.updatedAt || null,
-        snippet: entry.snippet || '',
-        markdown: typeof entry.markdown === 'string' ? entry.markdown : null,
-        source: entry.source || 'snapshot',
-        size: Number(entry.size) || (entry.markdown ? entry.markdown.length : 0)
+        id: id,
+        fileName: entry.fileName.slice(0, 255),
+        updatedAt: typeof entry.updatedAt === 'string' ? entry.updatedAt : null,
+        snippet: typeof entry.snippet === 'string' ? entry.snippet.slice(0, 300) : '',
+        markdown: typeof entry.markdown === 'string' && entry.markdown.length <= MAX_RECENT_SNAPSHOT_CHARS ? entry.markdown : null,
+        source: typeof entry.source === 'string' && entry.source ? entry.source : 'snapshot',
+        size: isFinite(size) && size > 0 ? size : (typeof entry.markdown === 'string' ? entry.markdown.length : 0)
       });
     }
 
@@ -433,32 +476,38 @@
   }
 
   function copyTextToClipboard(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      return navigator.clipboard.writeText(text);
-    }
-
-    return new Promise(function (resolve, reject) {
-      try {
-        var helper = document.createElement('textarea');
-        helper.value = text;
-        helper.setAttribute('readonly', 'readonly');
-        helper.style.position = 'fixed';
-        helper.style.top = '-9999px';
-        helper.style.left = '-9999px';
-        document.body.appendChild(helper);
-        helper.focus();
-        helper.select();
-        var didCopy = document.execCommand('copy');
-        document.body.removeChild(helper);
-        if (!didCopy) {
-          reject(new Error('Clipboard copy was rejected.'));
-          return;
+    function fallbackCopy() {
+      return new Promise(function (resolve, reject) {
+        var previousFocus = document.activeElement;
+        try {
+          var helper = document.createElement('textarea');
+          helper.value = text;
+          helper.setAttribute('readonly', 'readonly');
+          helper.style.position = 'fixed';
+          helper.style.top = '-9999px';
+          helper.style.left = '-9999px';
+          document.body.appendChild(helper);
+          helper.focus();
+          helper.select();
+          var didCopy = document.execCommand('copy');
+          document.body.removeChild(helper);
+          if (previousFocus && previousFocus.focus) previousFocus.focus();
+          if (!didCopy) {
+            reject(new Error('Clipboard copy was rejected.'));
+            return;
+          }
+          resolve();
+        } catch (error) {
+          reject(error);
         }
-        resolve();
-      } catch (error) {
-        reject(error);
-      }
-    });
+      });
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      // Permission-denied clipboard API must fall back, not just toast
+      // failure while execCommand would have worked.
+      return navigator.clipboard.writeText(text).catch(fallbackCopy);
+    }
+    return fallbackCopy();
   }
 
   function getPlainSearchMatches(text, query) {
@@ -468,23 +517,22 @@
       return [];
     }
 
-    var lowerSource = source.toLowerCase();
-    var lowerNeedle = needle.toLowerCase();
-    var matches = [];
-    var cursor = 0;
-
-    while (cursor <= lowerSource.length) {
-      var nextIndex = lowerSource.indexOf(lowerNeedle, cursor);
-      if (nextIndex === -1) {
-        break;
-      }
-      matches.push({
-        start: nextIndex,
-        end: nextIndex + needle.length
-      });
-      cursor = nextIndex + Math.max(needle.length, 1);
+    // Regex case-folding on the ORIGINAL string: toLowerCase() can
+    // change length (İ -> i̇), which shifted every match index after
+    // it and made Find/Replace edit the wrong characters.
+    var escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    var pattern;
+    try {
+      pattern = new RegExp(escaped, 'giu');
+    } catch (error) {
+      pattern = new RegExp(escaped, 'gi');
     }
-
+    var matches = [];
+    var found;
+    while ((found = pattern.exec(source)) !== null) {
+      matches.push({ start: found.index, end: found.index + found[0].length });
+      if (found[0].length === 0) pattern.lastIndex += 1;
+    }
     return matches;
   }
 
@@ -517,21 +565,39 @@
   }
 
   function escapeAttributeValue(value) {
-    return String(value || '').replace(/"/g, '\\"');
+    return String(value || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ');
+  }
+
+  function escapeLinkText(value) {
+    return String(value || '').replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]').replace(/[\r\n]+/g, ' ');
+  }
+
+  function markdownDestination(value) {
+    var href = String(value || '').trim() || '#';
+    // Script schemes typed into the insert dialog must not become live
+    // links in the exported document (data: stays: embedded files use
+    // it). Browsers strip tabs/newlines/controls inside a scheme, so
+    // java\tscript: is javascript: to them — detect it that way too.
+    var schemeProbe = href.replace(/[\u0000-\u0020\u007f]/g, '');
+    if (/^(javascript|vbscript|data:(?:text\/html|image\/svg\+xml))/i.test(schemeProbe)) return '#';
+    // Whitespace/newlines break a bare destination (a newline ends the
+    // link and the rest becomes Markdown); percent-encode them, and
+    // angle-wrap parens/angle brackets so the link still parses.
+    href = href.replace(/\s/g, '%20');
+    if (/[()<>]/.test(href)) return '<' + href.replace(/</g, '%3C').replace(/>/g, '%3E') + '>';
+    return href;
   }
 
   function buildMarkdownImage(alt, src, title) {
-    var safeAlt = alt || 'Image';
-    var safeSrc = src || '';
+    var safeAlt = escapeLinkText(alt || 'Image');
     var titlePart = title ? ' "' + escapeAttributeValue(title) + '"' : '';
-    return '![' + safeAlt + '](' + safeSrc + titlePart + ')';
+    return '![' + safeAlt + '](' + markdownDestination(src) + titlePart + ')';
   }
 
   function buildMarkdownLink(label, href, title) {
-    var safeLabel = label || 'Link';
-    var safeHref = href || '#';
+    var safeLabel = escapeLinkText(label || 'Link');
     var titlePart = title ? ' "' + escapeAttributeValue(title) + '"' : '';
-    return '[' + safeLabel + '](' + safeHref + titlePart + ')';
+    return '[' + safeLabel + '](' + markdownDestination(href) + titlePart + ')';
   }
 
   function buildMarkdownTable(columnCount, rowCount, alignment) {
@@ -559,10 +625,11 @@
   }
 
   function buildCalloutMarkdown(tone, heading, body) {
-    var normalizedTone = String(tone || 'NOTE').toUpperCase();
+    var requestedTone = String(tone || 'NOTE').toUpperCase();
+    var normalizedTone = ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'].indexOf(requestedTone) !== -1 ? requestedTone : 'NOTE';
     var lines = ['> [!' + normalizedTone + ']'];
     if (heading) {
-      lines.push('> **' + heading + '**');
+      lines.push('> **' + String(heading).replace(/\s+/g, ' ').trim().replace(/\\/g, '\\\\').replace(/([`*_[\]|~#])/g, '\\$1').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '**');
     }
     String(body || 'Add your message here.').split(/\r?\n/).forEach(function (line) {
       lines.push('> ' + (line || ' '));
@@ -639,6 +706,9 @@
       for (var t = 0; t < taskBoxes.length; t += 1) {
         var taskText = (taskBoxes[t].parentNode.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 120);
         taskBoxes[t].setAttribute('aria-label', taskText ? 'Task: ' + taskText : 'Task');
+        // Preview checkboxes never wrote back to the Markdown: toggling
+        // one looked done, then silently reverted on the next render.
+        taskBoxes[t].setAttribute('disabled', '');
       }
       return sanitizePreviewHtml(doc.body.innerHTML);
     } catch (error) {
@@ -656,14 +726,100 @@
     }
     if (!previewSanitizerReady) {
       purifier.addHook('afterSanitizeAttributes', function (node) {
-        if (node.tagName === 'A' && node.getAttribute('target')) {
-          node.setAttribute('target', '_blank');
-          node.setAttribute('rel', 'noopener noreferrer');
+        // Inline style is forbidden, but app-chrome classes were not:
+        // a raw <div class="modal-backdrop"> in an imported/hand-off
+        // document rendered as a fixed full-screen overlay over the
+        // editor (same UI redress, via class instead of style).
+        // Strip chrome-prefixed classes (custom preview classes for
+        // the custom-CSS feature survive), plus id/name, which let a
+        // document hijack getElementById lookups (inkforge-overlay,
+        // the custom-CSS style node) and clobber window properties.
+        if (node.removeAttribute) {
+          // Prefix document ids instead of stripping them: stripping
+          // broke every in-document anchor link ([x](#heading)) that
+          // marked generates, while a raw id could hijack app lookups
+          // (inkforge-overlay). Prefixed ids can do neither.
+          var rawId = node.getAttribute && node.getAttribute('id');
+          // Unicode ids too: marked slugs Hindi headings to Hindi ids,
+          // and the ASCII-only test stripped them, breaking every
+          // in-document anchor in a Hindi document.
+          if (rawId && /^[\p{L}_][\p{L}\p{N}\p{M}_:.-]*$/u.test(rawId)) node.setAttribute('id', 'inkforge-doc-' + rawId);
+          else node.removeAttribute('id');
+          node.removeAttribute('name');
+          // Id-reference attributes must follow the prefix or go: a raw
+          // label for=/aria-labelledby=/popovertarget= could point at
+          // (and activate/announce) app chrome instead of the document.
+          ['for', 'list', 'headers', 'usemap', 'popovertarget', 'aria-controls',
+           'aria-labelledby', 'aria-describedby', 'aria-owns', 'aria-flowto',
+           'aria-activedescendant', 'aria-details', 'aria-errormessage'].forEach(function (attr) {
+            var ref = node.getAttribute && node.getAttribute(attr);
+            if (!ref) return;
+            var refs = ref.split(/\s+/).filter(Boolean);
+            if (refs.every(function (r) { return /^[\p{L}_][\p{L}\p{N}\p{M}_:.-]*$/u.test(r); })) {
+              node.setAttribute(attr, refs.map(function (r) { return 'inkforge-doc-' + r; }).join(' '));
+            } else node.removeAttribute(attr);
+          });
+          // A document must not steal keyboard order/shortcuts/focus or
+          // become editable in the preview: positive tabindex, accesskey,
+          // autofocus and contenteditable all survive DOMPurify by default.
+          ['tabindex', 'accesskey', 'autofocus', 'contenteditable', 'popover'].forEach(function (attr) {
+            node.removeAttribute(attr);
+          });
+          // Raw form controls in a document are dead weight that looks
+          // usable (and a raw button can mimic app chrome); only the
+          // generated Calculator keys and disabled task checkboxes stay live.
+          var clsNow = (node.getAttribute && node.getAttribute('class')) || '';
+          if ((node.tagName === 'BUTTON' && clsNow.indexOf('mdx-calc__key') === -1) ||
+              node.tagName === 'SELECT' || node.tagName === 'TEXTAREA' ||
+              (node.tagName === 'INPUT' && !node.hasAttribute('disabled'))) {
+            node.setAttribute('disabled', '');
+          }
+          var cls = node.getAttribute && node.getAttribute('class');
+          if (cls) {
+            var kept = cls.split(/\s+/).filter(function (name) {
+              return name && name !== 'dark' && name !== 'hidden' && name !== 'chip' && !/^(app-|modal-|command-|inkforge-|mds-|toast-|topbar-|toolbar-|workspace-|pane-|editor-|settings-|slash-|selection-|snapshot-|template-|preview-|frontmatter-|status-|utility-|sidebar-|dialog-|composer-|find-|recent-|outline-|view-|drag-|drop-|brand-|gutter-|auth-)/.test(name);
+            });
+            if (kept.length) node.setAttribute('class', kept.join(' '));
+            else node.removeAttribute('class');
+          }
+        }
+        if (node.tagName === 'A') {
+          var href = node.getAttribute('href') || '';
+          if (href.charAt(0) === '#' && href.length > 1) {
+            // marked percent-encodes non-ASCII fragments (#%E0%A4%B9…)
+            // while the heading id stays raw Unicode: decode, validate,
+            // then prefix — otherwise Hindi anchors never resolve.
+            var frag = href.slice(1);
+            try { frag = decodeURIComponent(frag); } catch (e) { /* keep raw */ }
+            if (/^[\p{L}_][\p{L}\p{N}\p{M}_:.-]*$/u.test(frag)) {
+              node.setAttribute('href', '#inkforge-doc-' + encodeURIComponent(frag));
+            }
+          }
+          // Markdown links already open externally; raw-HTML links in the
+          // document navigated away from the editor entirely.
+          if (node.getAttribute('target') || /^https?:\/\//i.test(href) || href.indexOf('//') === 0) {
+            node.setAttribute('target', '_blank');
+            node.setAttribute('rel', 'noopener noreferrer');
+          }
+          return;
+        }
+        // Raw document media: no tracking referrer, no eager off-screen
+        // downloads, and never autoplay sound from an imported document.
+        if (node.tagName === 'IMG') {
+          node.setAttribute('loading', 'lazy');
+          node.setAttribute('decoding', 'async');
+          node.setAttribute('referrerpolicy', 'no-referrer');
+        } else if (node.tagName === 'VIDEO' || node.tagName === 'AUDIO') {
+          node.removeAttribute('autoplay');
+          node.setAttribute('preload', 'metadata');
+          node.setAttribute('referrerpolicy', 'no-referrer');
         }
       });
       previewSanitizerReady = true;
     }
-    return purifier.sanitize(html, { ADD_ATTR: ['target'], FORBID_TAGS: ['style', 'form'] });
+    // Inline style in a document could position:fixed an overlay over
+    // the whole editor (UI redress from an imported/hand-off doc).
+    return purifier.sanitize(html, { ADD_ATTR: ['target', 'loading', 'decoding', 'referrerpolicy', 'preload'], FORBID_TAGS: ['style', 'form', 'dialog'], FORBID_ATTR: ['style', 'autoplay'] });
   }
 
   function getHighlightedHtmlFragment(html) {
@@ -703,7 +859,12 @@
       '<html lang="en">',
       '<head>',
       '<meta charset="UTF-8" />',
-      '<meta name="viewport" content="width=device-width, initial-scale=1.0" />',
+      '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />',
+      // The exported file is opened from disk/mail: document markup is
+      // sanitized, but defence-in-depth — no scripts, no form posts,
+      // no base hijack; images/media/fonts only, inline style for the
+      // export theme + the user's own custom CSS.
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src https: http: data:; media-src https: http: data:; font-src data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'" />',
       '<title>' + escapeHtml(title) + '</title>',
       '<style>' + EXPORT_DOCUMENT_CSS + '</style>',
       '</head>',
@@ -872,7 +1033,7 @@
       var localView = new DataView(localHeader.buffer);
       localView.setUint32(0, 0x04034b50, true);
       localView.setUint16(4, 20, true);
-      localView.setUint16(6, 0, true);
+      localView.setUint16(6, 0x800, true); // UTF-8 filename flag
       localView.setUint16(8, 0, true);
       localView.setUint16(10, now.time, true);
       localView.setUint16(12, now.date, true);
@@ -888,7 +1049,7 @@
       centralView.setUint32(0, 0x02014b50, true);
       centralView.setUint16(4, 20, true);
       centralView.setUint16(6, 20, true);
-      centralView.setUint16(8, 0, true);
+      centralView.setUint16(8, 0x800, true); // UTF-8 filename flag
       centralView.setUint16(10, 0, true);
       centralView.setUint16(12, now.time, true);
       centralView.setUint16(14, now.date, true);
@@ -927,7 +1088,7 @@
   }
 
   function buildDocxBlobFromHtml(title, htmlDocument) {
-    var safeTitle = title || 'document';
+    var safeTitle = String(title || 'document').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
     var timestamp = new Date().toISOString();
     var contentTypes = [
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
@@ -1005,9 +1166,14 @@
 
   var renderer = new marked.Renderer();
   renderer.link = function (href, title, text) {
-    var safeHref = href || '#';
+    var safeHref = String(href || '#').trim() || '#';
+    if (/^(javascript|vbscript|data:(?:text\/html|image\/svg\+xml))/i.test(safeHref.replace(/[\u0000-\u0020\u007f]/g, ''))) safeHref = '#';
     var titleAttribute = title ? ' title="' + escapeHtml(title) + '"' : '';
-    return '<a href="' + escapeHtml(safeHref) + '" target="_blank" rel="noopener noreferrer"' + titleAttribute + '>' + text + '</a>';
+    // Only web links open a new tab: in-document anchors, mailto/tel and
+    // relative links used to spawn a tab (anchors lost their place).
+    var external = /^https?:\/\//i.test(safeHref);
+    var target = external ? ' target="_blank" rel="noopener noreferrer"' : '';
+    return '<a href="' + escapeHtml(safeHref) + '"' + target + titleAttribute + '>' + text + '</a>';
   };
 
   marked.setOptions({
@@ -1271,7 +1437,7 @@
     var persisted = readStoredSettings();
     var prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     var designV2 = persisted.designV2 === true;
-    var theme = designV2 ? (persisted.theme || 'dark') : 'dark';
+    var theme = designV2 && (persisted.theme === 'light' || persisted.theme === 'dark') ? persisted.theme : 'dark';
     var markdown = typeof persisted.markdown === 'string' ? persisted.markdown : DEFAULT_MARKDOWN;
     var tabSize = Number(persisted.tabSize);
     var themePreset = designV2 ? normalizeThemePreset(persisted.themePreset) : 'emerald';
@@ -1309,23 +1475,23 @@
       stats: computeStats(markdown),
       insights: insights,
       outline: insights.outline,
-      fileName: persisted.fileName || 'welcome.md',
+      fileName: typeof persisted.fileName === 'string' && persisted.fileName ? persisted.fileName.slice(0, 255) : 'welcome.md',
       theme: theme,
       themePreset: themePreset,
       splitRatio: clamp(Number(persisted.splitRatio) || 50, 34, 66),
       dirty: false,
-      lastSavedAt: persisted.lastSavedAt || null,
-      lastAutosavedAt: persisted.lastAutosavedAt || null,
+      lastSavedAt: typeof persisted.lastSavedAt === 'string' ? persisted.lastSavedAt : null,
+      lastAutosavedAt: typeof persisted.lastAutosavedAt === 'string' ? persisted.lastAutosavedAt : null,
       autosaveStatus: persisted.autosaveEnabled === false ? 'disabled' : (restoredSession ? 'restored' : 'idle'),
       toast: null,
       isFsApiAvailable: !!(window.showOpenFilePicker && window.showSaveFilePicker),
       isDragging: false,
       dragHover: false,
-      wrapEnabled: !!persisted.wrapEnabled,
+      wrapEnabled: persisted.wrapEnabled === true, // 'false' string is truthy
       autosaveEnabled: persisted.autosaveEnabled !== false,
       showPreview: persisted.showPreview !== false,
-      zenMode: !!persisted.zenMode,
-      focusMode: !!persisted.focusMode,
+      zenMode: persisted.zenMode === true,
+      focusMode: persisted.focusMode === true,
       activePane: 'editor',
       tabSize: tabSize,
       shortcutsOpen: false,
@@ -1342,7 +1508,7 @@
       commandQuery: '',
       commandSelectionIndex: 0,
       utilitySidebarOpen: false,
-      utilitySidebarTab: persisted.utilitySidebarTab || 'outline',
+      utilitySidebarTab: ['outline', 'recent', 'stats'].indexOf(persisted.utilitySidebarTab) !== -1 ? persisted.utilitySidebarTab : 'outline',
       recentDocuments: recentDocuments,
       sessionRestored: restoredSession,
       syncPercent: 0,
@@ -1591,6 +1757,9 @@
 
   MarkdownStudioApp.prototype.applyTheme = function (theme) {
     document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.style.colorScheme = theme === 'dark' ? 'dark' : 'light';
+    var themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.setAttribute('content', theme === 'dark' ? '#071a12' : '#f4f7f4');
     document.documentElement.setAttribute('data-accent', this.state.themePreset || THEME_PRESETS[0].value);
     var link = document.getElementById('hljs-theme');
     if (link) {
@@ -2269,10 +2438,12 @@
   };
 
   MarkdownStudioApp.prototype.openDialog = function (type) {
+    this.dialogFileToken = (this.dialogFileToken || 0) + 1;
     this.setState({ dialog: createComposerDialogState(type) });
   };
 
   MarkdownStudioApp.prototype.closeDialog = function () {
+    this.dialogFileToken = (this.dialogFileToken || 0) + 1;
     this.setState({ dialog: null });
   };
 
@@ -2310,11 +2481,22 @@
       this.showToast('Choose an image file for this insert action.', 'error');
       return;
     }
+    // Embedded as a base64 data URL (+33%): past ~4MB the document can no
+    // longer autosave to localStorage and every render re-parses megabytes.
+    if (typeof file.size === 'number' && file.size > 4 * 1024 * 1024) {
+      this.showToast('That file is over 4 MB — link it by URL instead of embedding it.', 'error');
+      return;
+    }
 
     this.patchDialogState({ loading: true });
+    // A slow read resolving after close/reopen patched its dataUrl into
+    // whatever dialog was open then (wrong type, wrong document insert).
+    var fileToken = (this.dialogFileToken = (this.dialogFileToken || 0) + 1);
+    var fileDialogType = this.state.dialog.type;
 
     readFileAsDataUrl(file)
       .then(function (dataUrl) {
+        if (self.dialogFileToken !== fileToken || !self.state.dialog || self.state.dialog.type !== fileDialogType) return;
         var nextPatch = {
           mode: 'file',
           dataUrl: dataUrl,
@@ -2331,6 +2513,7 @@
         self.patchDialogState(nextPatch);
       })
       .catch(function (error) {
+        if (self.dialogFileToken !== fileToken) return;
         console.error(error);
         self.patchDialogState({ loading: false });
         self.showToast('Unable to embed the selected file.', 'error');
@@ -2384,10 +2567,13 @@
     }
 
     if (dialog.type === 'code') {
-      var language = dialog.language && dialog.language !== 'text' ? dialog.language : '';
-      var prefix = '```' + language + '\n';
+      var language = dialog.language && dialog.language !== 'text' ? String(dialog.language).replace(/[^\w+-]/g, '') : '';
       var snippetBody = String(dialog.snippet || '');
-      inserted = prefix + snippetBody + '\n```';
+      // A snippet containing ``` would close its own fence early.
+      var longestRun = (snippetBody.match(/`+/g) || []).reduce(function (max, run) { return Math.max(max, run.length); }, 0);
+      var fence = '`'.repeat(Math.max(3, longestRun + 1));
+      var prefix = fence + language + '\n';
+      inserted = prefix + snippetBody + '\n' + fence;
       this.insertSnippet(inserted, prefix.length, prefix.length + snippetBody.length);
       this.closeDialog();
       this.showToast('Inserted fenced code block.', 'success');
@@ -2469,7 +2655,9 @@
         }
       };
       window.setTimeout(function () {
-        printWindow.print();
+        // The user may have closed the print window already; printing a
+        // closed window threw uncaught instead of ending quietly.
+        try { if (!printWindow.closed) printWindow.print(); } catch (error) { /* closed/blocked */ }
       }, 280);
       this.showToast('Print dialog opened. Choose “Save as PDF” in your browser.', 'success');
     } catch (error) {
@@ -4727,19 +4915,33 @@
   }
 
   function patch4NormalizeSnapshots(value) {
-    return Array.isArray(value) ? value.map(function (item) {
-      return {
-        id: item.id || patch4CreateSnapshotId(),
-        label: item.label || 'Snapshot',
-        createdAt: item.createdAt || new Date().toISOString(),
-        markdown: typeof item.markdown === 'string' ? item.markdown : ''
-      };
-    }).slice(0, 24) : [];
+    if (!Array.isArray(value)) return [];
+    var seen = Object.create(null);
+    var budget = 2000000; // 24 snapshots x a big doc blew localStorage quota on every persist
+    var out = [];
+    for (var i = 0; i < value.length && out.length < 24; i += 1) {
+      var item = value[i];
+      // Stored/imported snapshots are untrusted: a null row crashed
+      // restore/boot, an object label/id crashed React rendering.
+      if (!item || typeof item !== 'object' || typeof item.markdown !== 'string') continue;
+      if (item.markdown.length > budget) continue;
+      budget -= item.markdown.length;
+      var id = typeof item.id === 'string' && item.id ? item.id.slice(0, 128) : patch4CreateSnapshotId();
+      if (seen[id]) id = patch4CreateSnapshotId(); // dup ids: delete/restore hit the wrong row
+      seen[id] = true;
+      out.push({
+        id: id,
+        label: typeof item.label === 'string' && item.label.trim() ? item.label.slice(0, 200) : 'Snapshot',
+        createdAt: typeof item.createdAt === 'string' && !isNaN(Date.parse(item.createdAt)) ? item.createdAt : new Date().toISOString(),
+        markdown: item.markdown
+      });
+    }
+    return out;
   }
 
   function patch4ParseFrontmatter(markdown) {
     var source = String(markdown || '');
-    var match = source.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+    var match = source.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n?/); // BOM: export parser strips it, preview used to render the block
     if (!match) {
       return {
         hasFrontmatter: false,
@@ -4762,8 +4964,8 @@
       }
       var key = trimmed.slice(0, index).trim();
       var value = trimmed.slice(index + 1).trim();
-      if (!key) {
-        return;
+      if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') {
+        return; // array value would set attributes' prototype, not a field
       }
       if (value.charAt(0) === '[' && value.charAt(value.length - 1) === ']') {
         value = value.slice(1, -1).split(',').map(function (item) {
@@ -4823,6 +5025,36 @@
     }
   }
 
+  // Custom preview CSS is a local styling feature, not a network one:
+  // @import would phone home on every preview render (and an imported
+  // backup could smuggle one in). Strip it in-app and in exports.
+  function patch4SafeCustomCss(cssText) {
+    return String(cssText || '').slice(0, 100000)
+      // CSS escapes decode in identifiers: @\69mport is @import to the
+      // browser but never matched the plain-text strip below.
+      .replace(/@(?:\\[0-9a-fA-F]{1,6}\s?|\\.|[^\s;{])+/g, function (atRule) {
+        var name = atRule.slice(1)
+          .replace(/\\([0-9a-fA-F]{1,6})\s?/g, function (_, hex) { return String.fromCharCode(parseInt(hex, 16)); })
+          .replace(/\\(.)/g, '$1').toLowerCase();
+        return name === 'import' && atRule.indexOf('\\') !== -1 ? '@blocked-import' : atRule; // plain @import: strip below removes it whole
+      })
+      .replace(/@import\b[^;]*(?:;|$)/gi, '')
+      // image-set()/cross-fade() take a bare string URL: no url() to strip.
+      .replace(/\b(?:image-set|cross-fade)\(\s*(['"])(?:https?:)?\/\/[^)]*\)/gi, 'image-set("data:,")')
+      // @import was stripped but url(https://tracker/...) in a
+      // background/@font-face still phoned home on every render (and
+      // an imported backup could smuggle one in). External and
+      // protocol-relative urls go; data: and relative urls stay.
+      .replace(/(?:url|u\\72\s?l|ur\\6c\s?)\(([^)]*)\)/gi, function (match, inner) {
+        // CSS escapes (https\3a//…) decode in the browser, so judge
+        // the unescaped form, not the raw text.
+        var probe = inner
+          .replace(/\\([0-9a-fA-F]{1,6})\s?/g, function (_, hex) { return String.fromCharCode(parseInt(hex, 16)); })
+          .replace(/['"\s\\]/g, '').toLowerCase();
+        return /^(?:https?:)?\/\//.test(probe) ? 'url("data:,")' : match;
+      });
+  }
+
   function patch4ApplyPreviewCss(cssText) {
     if (typeof document === 'undefined') {
       return;
@@ -4833,7 +5065,7 @@
       styleNode.id = 'patch4-custom-preview-style';
       document.head.appendChild(styleNode);
     }
-    styleNode.textContent = String(cssText || '');
+    styleNode.textContent = patch4SafeCustomCss(cssText);
   }
   function patch4RenderMathLite(tex) {
     var output = escapeHtml(String(tex || '').trim());
@@ -4945,7 +5177,7 @@
       lines.shift();
     }
 
-    var nodes = {};
+    var nodes = Object.create(null); // node id 'constructor'/'__proto__' collided with Object.prototype
     var order = [];
     var edges = [];
 
@@ -4964,6 +5196,10 @@
       return nodes[parsed.id];
     }
 
+    // A pasted mega-diagram built an unbounded SVG on every keystroke.
+    if (lines.length > 400) {
+      return '<div class="mermaid-lite__empty">Diagram too large for the local preview (400 lines max); the source is unchanged.</div>';
+    }
     lines.forEach(function (line) {
       if (!line || /^%%/.test(line) || /^(classDef|style|linkStyle|click|subgraph|end)\b/i.test(line)) {
         return;
@@ -4986,8 +5222,8 @@
       return '<div class="mermaid-lite__empty">Unable to parse the mermaid block. Use a small graph TD or graph LR example.</div>';
     }
 
-    var indegree = {};
-    var adjacency = {};
+    var indegree = Object.create(null);
+    var adjacency = Object.create(null);
     order.forEach(function (id) {
       indegree[id] = 0;
       adjacency[id] = [];
@@ -4999,7 +5235,7 @@
     });
 
     var queue = [];
-    var levels = {};
+    var levels = Object.create(null);
     order.forEach(function (id) {
       if (!indegree[id]) {
         queue.push(id);
@@ -5011,7 +5247,7 @@
       levels[order[0]] = 0;
     }
 
-    var visited = {};
+    var visited = Object.create(null);
     while (queue.length) {
       var current = queue.shift();
       visited[current] = true;
@@ -5033,7 +5269,7 @@
       }
     });
 
-    var grouped = {};
+    var grouped = Object.create(null);
     order.forEach(function (id) {
       var level = levels[id] || 0;
       if (!grouped[level]) {
@@ -5053,22 +5289,22 @@
     var trackGap = 120;
     var width = horizontal ? (levelKeys.length * laneGap) + 160 : (maxPerLevel * laneGap) + 120;
     var height = horizontal ? (maxPerLevel * trackGap) + 120 : (levelKeys.length * trackGap) + 120;
-    var positions = {};
+    var positions = Object.create(null);
 
-    levelKeys.forEach(function (level) {
+    levelKeys.forEach(function (level, levelIndex) {
       var group = grouped[level];
       group.forEach(function (node, index) {
         var total = group.length;
         var offset = ((horizontal ? height : width) - ((total - 1) * laneGap + 120)) / 2;
         if (horizontal) {
           positions[node.id] = {
-            x: 80 + (direction === 'RL' ? (levelKeys.length - level - 1) : level) * laneGap,
+            x: 80 + (direction === 'RL' ? (levelKeys.length - levelIndex - 1) : levelIndex) * laneGap, // level values can be sparse (fallback indexes); raw level went negative in RL/BT
             y: offset + index * laneGap
           };
         } else {
           positions[node.id] = {
             x: offset + index * laneGap,
-            y: 60 + (direction === 'BT' ? (levelKeys.length - level - 1) : level) * trackGap
+            y: 60 + (direction === 'BT' ? (levelKeys.length - levelIndex - 1) : levelIndex) * trackGap
           };
         }
       });
@@ -5273,7 +5509,7 @@
       this._patch4Bootstrapped = true;
       this.diskSyncTimeout = null;
       this.setState({
-        previewTheme: (persisted.previewTheme || 'studio'),
+        previewTheme: ['studio', 'paper', 'midnight', 'terminal'].indexOf(persisted.previewTheme) !== -1 ? persisted.previewTheme : 'studio',
         customCss: typeof persisted.customCss === 'string' ? persisted.customCss : '',
         printLayout: !!persisted.printLayout,
         diskSyncEnabled: !!persisted.diskSyncEnabled,
@@ -5459,11 +5695,25 @@
       themeCss += ' body { background: #eef2ff; padding: 28px; } .markdown-body { max-width: 840px; margin: 0 auto; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18); } @media print { body { background: #ffffff; padding: 0; } .markdown-body { box-shadow: none; max-width: none; } }';
     }
     var htmlDocument = buildStandaloneExportHtml(this.getBaseFileName(), this.getPreviewSheetHtml());
-    return htmlDocument.replace('</style>', '\n' + themeCss + '\n' + (this.state.customCss || '') + '\n</style>');
+    // Custom CSS is applied via textContent in-app (inert), but string-
+    // spliced here: a literal </style> in it would break out of the style
+    // element and inject markup/script into the exported file and the
+    // same-origin print window. Neutralise the close tag, and use a
+    // function replacer so $&, $' etc. in CSS are not pattern-expanded.
+    var safeCustomCss = patch4SafeCustomCss(this.state.customCss || '').replace(/<\/(style)/gi, '<\\/$1');
+    return htmlDocument.replace('</style>', function () {
+      return '\n' + themeCss + '\n' + safeCustomCss + '\n</style>';
+    });
   };
 
   MarkdownStudioApp.prototype.readFileObject = function (file, fileHandle) {
     var self = this;
+    // A multi-hundred-MB drop would freeze/OOM the tab before any toast;
+    // 10MB of markdown is already far beyond a real document.
+    if (file && typeof file.size === 'number' && file.size > 10 * 1024 * 1024) {
+      this.showToast('That file is over 10 MB — too large to open as a document here.', 'error');
+      return Promise.reject(new Error('Document file too large.'));
+    }
     return file.text().then(function (text) {
       var insights = computeDocumentInsights(text);
       self.fileHandle = fileHandle || null;
@@ -6346,11 +6596,9 @@
   ];
 
   function patch5ReadSettings() {
-    try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    } catch (error) {
-      return {};
-    }
+    // readStoredSettings shape-guards: stored 'null'/string/array used
+    // to crash componentDidMount here (persisted.<field> on null).
+    return readStoredSettings();
   }
 
   function patch5NormalizeEditorFontSize(value) {
@@ -6406,6 +6654,8 @@
     return e('button', {
       type: 'button',
       onClick: props.onClick,
+      'aria-pressed': props.active ? 'true' : 'false',
+      'aria-label': props['aria-label'] || props.label || undefined,
       className: cx('settings-toggle', props.active ? 'is-active' : '')
     }, props.active ? (props.onLabel || 'On') : (props.offLabel || 'Off'));
   }
@@ -6429,6 +6679,7 @@
     items.forEach(function (item) {
       children.push(e('div', {
         key: item.id,
+        role: item.tone === 'error' ? 'alert' : undefined,
         className: cx('app-toast', 'app-toast--' + (item.tone || 'success'))
       }, [
         e('span', { key: 'icon', className: 'app-toast__icon', 'aria-hidden': 'true' }, patch5ToastIcon(item.tone)),
@@ -6441,6 +6692,7 @@
           type: 'button',
           onClick: function () { props.onDismiss(item.id); },
           className: 'app-toast__close',
+          'aria-label': 'Dismiss notification',
           title: 'Dismiss notification'
         }, '×')
       ]));
@@ -6454,12 +6706,16 @@
     }
 
     function renderRow(key, title, description, controls) {
+      var named = controls;
+      if (controls && typeof controls === 'object' && controls.type && controls.type !== 'div') {
+        named = React.cloneElement(controls, { 'aria-label': title });
+      }
       return e('div', { key: key, className: 'settings-row' }, [
         e('div', { key: 'copy', className: 'settings-row__copy' }, [
           e('h4', { key: 'title', className: 'settings-row__title' }, title),
           e('p', { key: 'description', className: 'settings-row__description' }, description)
         ]),
-        e('div', { key: 'controls', className: 'settings-row__controls' }, controls)
+        e('div', { key: 'controls', className: 'settings-row__controls' }, named)
       ]);
     }
 
@@ -6468,6 +6724,7 @@
         value: String(value),
         onChange: onChange,
         title: title,
+        'aria-label': title,
         className: 'toolbar-select settings-select'
       }, options.map(function (option) {
         return e('option', { key: option.value, value: option.value }, option.label);
@@ -6481,7 +6738,7 @@
           props.onClose();
         }
       }
-    }, e('div', { className: 'modal-card modal-card--settings' }, [
+    }, e('div', { className: 'modal-card modal-card--settings', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Workspace settings' }, [
       e('div', { key: 'header', className: 'modal-card__header' }, [
         e('div', { key: 'copy' }, [
           e('h3', { key: 'title', className: 'modal-card__title' }, 'Workspace settings'),
@@ -6520,6 +6777,18 @@
             ),
             renderRow('font', 'Editor font size', 'Tune the markdown editor for denser screens or more comfortable reading.',
               renderSelect(props.editorFontSize, props.onEditorFontSizeChange, PATCH5_EDITOR_FONT_SIZES, 'Choose editor font size')
+            ),
+            renderRow('spellcheck', 'Spellcheck', 'Browser spellcheck squiggles inside the markdown editor.',
+              e(SettingsToggle, { active: props.spellcheckEnabled, onClick: props.onToggleSpellcheck, onLabel: 'Enabled', offLabel: 'Disabled' })
+            ),
+            renderRow('typewriter', 'Typewriter mode', 'Keep the current line vertically centred while you write.',
+              e(SettingsToggle, { active: props.typewriterMode, onClick: props.onToggleTypewriter, onLabel: 'Enabled', offLabel: 'Disabled' })
+            ),
+            renderRow('paragraph', 'Paragraph focus', 'Dim surrounding text and isolate the current block.',
+              e(SettingsToggle, { active: props.focusParagraphMode, onClick: props.onToggleFocusParagraph, onLabel: 'Enabled', offLabel: 'Disabled' })
+            ),
+            renderRow('wordGoal', 'Word goal', props.wordGoal ? 'Current goal: ' + props.wordGoal + ' words.' : 'Set a target word count for this document.',
+              e(ActionButton, { onClick: props.onWordGoal, label: props.wordGoal ? 'Update goal' : 'Set goal', compact: true, icon: '◎' })
             )
           ]),
           e('section', { key: 'workspace', className: 'settings-section' }, [
@@ -7051,6 +7320,14 @@
       onTabSizeChange: this.handleTabSizeChange,
       editorFontSize: this.state.editorFontSize || 15,
       onEditorFontSizeChange: this.handleEditorFontSizeChange.bind(this),
+      spellcheckEnabled: this.state.spellcheckEnabled !== false,
+      onToggleSpellcheck: this.toggleSpellcheck ? this.toggleSpellcheck.bind(this) : function () {},
+      typewriterMode: !!this.state.typewriterMode,
+      onToggleTypewriter: this.toggleTypewriterMode ? this.toggleTypewriterMode.bind(this) : function () {},
+      focusParagraphMode: !!this.state.focusParagraphMode,
+      onToggleFocusParagraph: this.toggleFocusParagraphMode ? this.toggleFocusParagraphMode.bind(this) : function () {},
+      wordGoal: this.state.wordGoal || 0,
+      onWordGoal: this.promptForWordGoal ? this.promptForWordGoal.bind(this) : function () {},
       previewVisible: !!this.state.showPreview,
       onTogglePreview: this.togglePreview,
       zenMode: this.state.zenMode,
@@ -7421,11 +7698,9 @@
   }
 
   function patch6ReadSettings() {
-    try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    } catch (error) {
-      return {};
-    }
+    // readStoredSettings shape-guards: stored 'null'/string/array used
+    // to crash componentDidMount here (persisted.<field> on null).
+    return readStoredSettings();
   }
 
   function patch6AutosaveLabel(state) {
@@ -8643,11 +8918,9 @@
   }
 
   function patch7ReadSettings() {
-    try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    } catch (error) {
-      return {};
-    }
+    // readStoredSettings shape-guards: stored 'null'/string/array used
+    // to crash componentDidMount here (persisted.<field> on null).
+    return readStoredSettings();
   }
 
   function patch7NormalizeWordGoal(value) {
@@ -9312,6 +9585,14 @@
       return;
     }
 
+    // Same embed ceiling as the dialog, per paste/drop in total, plus a
+    // count cap: one paste of 50 screenshots used to inline all of them.
+    var totalBytes = 0;
+    for (var f = 0; f < files.length; f += 1) totalBytes += (files[f] && files[f].size) || 0;
+    if (files.length > 10 || totalBytes > 4 * 1024 * 1024) {
+      this.showToast('Too much to embed at once (max 10 images, 4 MB total) — link larger media by URL.', 'error');
+      return;
+    }
     Promise.all(files.map(function (file) {
       return readFileAsDataUrl(file);
     })).then(function (dataUrls) {
@@ -9866,6 +10147,7 @@
               MozTabSize: this.state.tabSize
             },
             className: cx('editor-textarea custom-scroll', this.state.wrapEnabled ? 'is-wrapped' : ''),
+            'aria-label': 'Markdown editor',
             placeholder: 'Write markdown here...'
           }),
           e('div', {
@@ -11022,6 +11304,20 @@
       throw new Error('Invalid workspace backup.');
     }
 
+    // Restoring replaces the document AND settings. The hand-off path
+    // already asked; backup import/restore silently overwrote the
+    // current draft, and the boot auto-restore could overwrite text
+    // typed while IndexedDB was still resolving.
+    var incomingMarkdown = typeof state.markdown === 'string' && state.markdown.length ? state.markdown : DEFAULT_MARKDOWN;
+    var currentMarkdown = app.state.markdown || '';
+    if (currentMarkdown && currentMarkdown !== DEFAULT_MARKDOWN && currentMarkdown !== incomingMarkdown) {
+      if (source === 'browser-backup-auto') return false;
+      if (!window.confirm('Replace the current document and settings with this backup? Your current draft will be overwritten.')) {
+        app.showToast('Backup not restored; current draft kept.', 'success');
+        return false;
+      }
+    }
+
     markdown = typeof state.markdown === 'string' && state.markdown.length ? state.markdown : DEFAULT_MARKDOWN;
     insights = computeDocumentInsights(markdown);
     tabSize = Number(state.tabSize);
@@ -11041,13 +11337,13 @@
       stats: computeStats(markdown),
       insights: insights,
       outline: insights.outline,
-      fileName: state.fileName || 'restored.md',
-      theme: state.theme || app.state.theme,
+      fileName: typeof state.fileName === 'string' && state.fileName ? state.fileName.slice(0, 255) : 'restored.md',
+      theme: state.theme === 'dark' || state.theme === 'light' ? state.theme : app.state.theme,
       themePreset: themePreset,
       splitRatio: clamp(Number(state.splitRatio) || 62, 34, 72),
       dirty: false,
-      lastSavedAt: state.lastSavedAt || null,
-      lastAutosavedAt: state.lastAutosavedAt || pkg.exportedAt || null,
+      lastSavedAt: typeof state.lastSavedAt === 'string' ? state.lastSavedAt : null,
+      lastAutosavedAt: typeof state.lastAutosavedAt === 'string' ? state.lastAutosavedAt : (typeof pkg.exportedAt === 'string' ? pkg.exportedAt : null),
       autosaveStatus: state.autosaveEnabled === false ? 'disabled' : 'restored',
       wrapEnabled: !!state.wrapEnabled,
       autosaveEnabled: state.autosaveEnabled !== false,
@@ -11055,15 +11351,15 @@
       zenMode: !!state.zenMode,
       focusMode: !!state.focusMode,
       tabSize: tabSize,
-      utilitySidebarTab: state.utilitySidebarTab || 'outline',
+      utilitySidebarTab: ['outline', 'recent', 'stats'].indexOf(state.utilitySidebarTab) !== -1 ? state.utilitySidebarTab : 'outline',
       recentDocuments: normalizeRecentDocuments(state.recentDocuments),
-      previewTheme: state.previewTheme || 'studio',
+      previewTheme: ['studio', 'paper', 'midnight', 'terminal'].indexOf(state.previewTheme) !== -1 ? state.previewTheme : 'studio',
       customCss: typeof state.customCss === 'string' ? state.customCss : '',
       printLayout: !!state.printLayout,
       diskSyncEnabled: !!state.diskSyncEnabled,
       liteDiagramsEnabled: state.liteDiagramsEnabled !== false,
       liteMathEnabled: state.liteMathEnabled !== false,
-      editorFontSize: Number(state.editorFontSize) || 15,
+      editorFontSize: patch5NormalizeEditorFontSize(state.editorFontSize),
       reduceMotion: !!state.reduceMotion,
       typewriterMode: !!state.typewriterMode,
       focusParagraphMode: !!state.focusParagraphMode,
@@ -11082,6 +11378,7 @@
       this.rememberCurrentDocument(source || 'backup');
       this.showToast('Restored the browser workspace backup.', 'success');
     }.bind(app));
+    return true;
   }
 
   function patch9BackupFileName(fileName) {
@@ -11479,9 +11776,13 @@
       return;
     }
 
+    if (typeof file.size === 'number' && file.size > 16 * 1024 * 1024) {
+      this.showToast('That backup file is over 16 MB — not a workspace backup this app wrote.', 'error');
+      return;
+    }
     file.text().then(function (text) {
       var parsed = JSON.parse(text);
-      patch9RestoreWorkspacePackage(self, parsed, 'imported-backup');
+      if (!patch9RestoreWorkspacePackage(self, parsed, 'imported-backup')) return null;
       return patch9DbWrite(PATCH9_IDB_KEY, patch9NormalizeWorkspacePackage(parsed));
     }).catch(function (error) {
       console.error(error);
@@ -11536,8 +11837,21 @@
         : 'Install is not available in this browser yet. Try Chrome/Edge, or use the browser menu install option.', 'error');
       return;
     }
-    this.deferredInstallPrompt.prompt();
-    Promise.resolve(this.deferredInstallPrompt.userChoice).then(function (choice) {
+    // Consume before prompting: a double-tap called prompt() twice on
+    // the same event, and a synchronous throw left the button dead.
+    var promptEvent = this.deferredInstallPrompt;
+    this.deferredInstallPrompt = null;
+    var promptResult;
+    try {
+      promptResult = promptEvent.prompt();
+    } catch (error) {
+      self.setState({ installPromptReady: false });
+      self.showToast('Install is not available in this browser yet. Try Chrome/Edge, or use the browser menu install option.', 'error');
+      return;
+    }
+    Promise.resolve(promptResult).catch(function () { return null; }).then(function () {
+      return promptEvent.userChoice;
+    }).then(function (choice) {
       if (choice && choice.outcome === 'accepted') {
         self.showToast('Install started in the browser.', 'success');
       }
@@ -11560,7 +11874,14 @@
       insert: function () { self.openInkForgeInsert(); },
       portfolio: function () { self.openInkForgePortfolio(); },
       load: function (text, fileName) {
-        self.updateMarkdown(String(text || ''));
+        var incoming = String(text || '');
+        var current = self.state.markdown || '';
+        if (current && current !== DEFAULT_MARKDOWN && current !== incoming &&
+            !window.confirm('Replace the current document with the hand-off document? Your current draft will be overwritten.')) {
+          self.showToast('Hand-off document not loaded; current draft kept.', 'success');
+          return;
+        }
+        self.updateMarkdown(incoming);
         if (fileName) self.setState({ fileName: fileName });
         self.showToast('Document loaded from hand-off link.', 'success');
       }
@@ -11624,7 +11945,7 @@
       });
 
       if (shouldAutoRestore && pkgMarkdown !== currentMarkdown) {
-        patch9RestoreWorkspacePackage(self, pkg, 'browser-backup');
+        patch9RestoreWorkspacePackage(self, pkg, 'browser-backup-auto');
       }
     }).catch(function () {
       return null;

@@ -52,9 +52,124 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  // Preview-only display cap: row counts were capped, but one huge
+  // label/option/source still built a mega-node on every keystroke.
+  // Exports keep the full text; the card shows an honest ellipsis.
+  function capText(value, max) {
+    var text = String(value == null ? '' : value);
+    return text.length > max ? text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '') + '…' : text;
+  }
+
+  // Link/alt/summary text in the .md export: brackets or raw HTML in a
+  // title/answer must not break the link or break out of <details>.
+  function escapeMdText(value) {
+    return String(value == null ? '' : value)
+      .replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]')
+      .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  // Plain-text prop values (titles, labels, questions) in the .md export:
+  // preview renders them escaped, so the export must not let a newline,
+  // **, # or | in a title become Markdown structure / raw HTML there.
+  function escapeMdInline(value) {
+    return String(value == null ? '' : value)
+      .replace(/\s+/g, ' ').trim()
+      .replace(/\\/g, '\\\\')
+      .replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/([`*_[\]|~#])/g, '\\$1');
+  }
+
+  // A URL with parentheses (…/a.png)[x](evil) would break out of the
+  // Markdown link destination; percent-encode them instead of rejecting.
+  function mdDestination(url) {
+    return String(url || '').replace(/\(/g, '%28').replace(/\)/g, '%29');
+  }
+
   function safeHttpsUrl(value) {
     var url = String(value || '').trim();
-    return /^https:\/\/[^\s"'<>]+$/i.test(url) ? url : '';
+    if (url.length > 2048 || !/^https:\/\/[^\s"'<>\\]+$/i.test(url)) return '';
+    // Credentials in an embed URL leak into exports/cards and can disguise
+    // the real host (https://open.spotify.com@evil.example/...).
+    try {
+      var parsed = new URL(url);
+      if (parsed.username || parsed.password) return '';
+      // An <Image> src is fetched by every visitor: loopback/private/
+      // intranet hosts would probe internal services (platform parity).
+      var host = parsed.hostname.replace(/\.+$/, '').toLowerCase();
+      var ip = /^(\d+)\.(\d+)\./.exec(host);
+      var v6 = host.charAt(0) === '[' ? host.slice(1, -1) : '';
+      // Expand the v6 literal to hextets: prefix string checks miss
+      // normalised forms (fec0 site-local, Teredo/6to4 embedding a
+      // private v4, 2001::/23 special-use, local-use NAT64, SRv6 SIDs).
+      var groups = null;
+      if (v6) {
+        var halves = v6.split('::');
+        var head = halves[0] ? halves[0].split(':') : [];
+        var tail = halves.length > 1 && halves[1] ? halves[1].split(':') : [];
+        var fill = [];
+        for (var gi = head.length + tail.length; gi < 8; gi++) fill.push('0');
+        groups = head.concat(halves.length > 1 ? fill : [], tail)
+          .map(function (h) { return parseInt(h, 16) || 0; });
+        if (groups.length !== 8) groups = null;
+      }
+      var priv6 = !v6 ? false : !groups ||
+        groups.every(function (g) { return g === 0; }) || // ::
+        (groups.slice(0, 7).every(function (g) { return g === 0; }) && groups[7] === 1) || // ::1
+        (groups[0] & 0xffc0) === 0xfe80 || // link-local
+        (groups[0] & 0xffc0) === 0xfec0 || // site-local (deprecated, still routed internally)
+        (groups[0] & 0xfe00) === 0xfc00 || // ULA
+        (groups[0] & 0xff00) === 0xff00 || // multicast
+        (groups.slice(0, 5).every(function (g) { return g === 0; }) && groups[5] === 0xffff) || // v4-mapped
+        groups[0] === 0x2002 || // 6to4 embeds a v4 target
+        (groups[0] === 0x2001 && groups[1] < 0x0200) || // 2001::/23 special-use (Teredo/benchmark/ORCHID/…)
+        (groups[0] === 0x0064 && groups[1] === 0xff9b) || // NAT64 (public + local-use) embeds a v4 target
+        (groups[0] === 0x0100 && groups[1] === 0 && groups[2] === 0 && groups[3] === 0) || // discard-only
+        groups[0] === 0x5f00; // SRv6 SIDs
+      // A public v6 literal has no dot: the single-label LAN rule and
+      // the 63-char label rule must not reject it (every v6 image was
+      // placeholdered), and port 0 / reserved TLDs are never public.
+      if (priv6 || parsed.port === '0' ||
+          // Total DNS name caps at 253 chars (63/label alone let a
+          // 254-char dead host through), labels are alnum/hyphen-edge
+          // shaped (underscore/hyphen-edge hosts never resolve), and
+          // .onion is reserved like .alt/.test (platform parity).
+          (!v6 && (host.length > 253 || host.indexOf('.') === -1 ||
+            host.split('.').some(function (label) { return label.length > 63; }) ||
+            !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(host))) ||
+          host === 'localhost' || /\.(localhost|local|internal|home\.arpa|lan|home|corp|intranet|alt|example|invalid|test|onion)$/.test(host) ||
+          (ip && ([0, 10, 127].indexOf(+ip[1]) !== -1 || +ip[1] >= 224 ||
+            (+ip[1] === 100 && +ip[2] >= 64 && +ip[2] <= 127) ||
+            (+ip[1] === 169 && +ip[2] === 254) ||
+            (+ip[1] === 172 && +ip[2] >= 16 && +ip[2] <= 31) ||
+            (+ip[1] === 192 && (+ip[2] === 168 || +ip[2] === 0)) ||
+            (+ip[1] === 198 && (+ip[2] === 18 || +ip[2] === 19)) ||
+            // TEST-NET documentation ranges are non-routable, never public.
+            (+ip[1] === 192 && +ip[2] === 0 && +host.split('.')[2] === 2) ||
+            (+ip[1] === 198 && +ip[2] === 51 && +host.split('.')[2] === 100) ||
+            (+ip[1] === 203 && +ip[2] === 0 && +host.split('.')[2] === 113)))) return '';
+    } catch (e) { return ''; }
+    return url;
+  }
+
+  // Portfolio images are often site-relative (/images/..., ./diagram.png).
+  // Allow those (never protocol-relative, a scheme, or quote/space breakouts).
+  function safeImageUrl(value) {
+    var https = safeHttpsUrl(value);
+    if (https) return https;
+    var url = String(value || '').trim();
+    if (!url || url.indexOf('//') === 0 || /[\s"'<>\\]/.test(url)) return '';
+    if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return '';
+    // Encoded separators/dot-segments decode back to // and ../ on many
+    // servers: /%2f%2fevil.example/x.png is not a site-relative image.
+    var pathPart = url.split(/[?#]/)[0];
+    // Double-encoded too (%252f decodes twice to / on multi-decoding
+    // servers), and '..%3b' is '..;' once decoded (platform parity).
+    if (/%(2f|5c|0[0-9a-f]|1[0-9a-f]|7f|c0|c1|(?:25)+(2f|5c|2e|0[0-9a-f]|1[0-9a-f]|7f|c0|c1))/i.test(pathPart)) return '';
+    if (pathPart.split('/').some(function (seg) { return /^(\.|%2e){1,2}((;|%3b).*)?$/i.test(seg) && seg !== '.'; })) {
+      // A single leading ./ is fine; .. (raw or encoded) escapes the site.
+      if (!/^\.\//.test(url) || pathPart.split('/').some(function (seg) { return /^(\.|%2e){2}((;|%3b).*)?$/i.test(seg); })) return '';
+    }
+    return /^(\/|\.\/|\.\.\/|[-\w.]+\/|[-\w]+\.[a-z0-9]{2,5}([?#].*)?$)/i.test(url) ? url : '';
   }
 
   /* ---------- props / component parsing (no eval, ever) ---------- */
@@ -77,80 +192,177 @@
     return props;
   }
 
-  // Find PascalCase JSX blocks outside fenced code. Returns segments.
+  // Find PascalCase JSX blocks outside fenced/inline code and comments.
+  // Sequential scan (not pre-split chunks): a code fence INSIDE a
+  // component (<Callout>\n```js…```\n</Callout>) used to split the
+  // component in half so it never rendered; 4+-backtick fences, indented
+  // fences, escaped \<Callout> and tags inside HTML attributes are also
+  // handled. Returns segments.
   function scanComponents(source) {
     var text = String(source || '');
     var segments = []; // {type:'text'|'component'|'directive', ...}
-    var fenceRe = /(^|\n)(```|~~~)[^\n]*\n[\s\S]*?(?:\n\2[^\n]*(?=\n|$)|$)/g;
-    var chunks = [];
-    var last = 0;
-    var fm;
-    while ((fm = fenceRe.exec(text))) {
-      if (fm.index + fm[1].length > last) chunks.push({ code: false, text: text.slice(last, fm.index + fm[1].length) });
-      chunks.push({ code: true, text: fm[0].slice(fm[1].length) });
-      last = fenceRe.lastIndex;
+    var tagRe = /^<([A-Z][A-Za-z0-9]*)((?:\s+(?:[^<>"'/]+|"[^"]*"|'[^']*'|\{[^{}]*\})+?)?)\s*(\/?)>/;
+    var i = 0;
+    var textStart = 0;
+    // Bound total close-tag search work: thousands of unclosed tags in
+    // a crafted/imported document made scanning quadratic (each open
+    // rescanned to EOF) and froze the preview on every keystroke.
+    var closeWork = 0;
+    var closeBudget = 1500000;
+
+    function flush(to) {
+      if (to > textStart) segments.push({ type: 'text', text: text.slice(textStart, to) });
     }
-    if (last < text.length) chunks.push({ code: false, text: text.slice(last) });
-
-    chunks.forEach(function (chunk) {
-      if (chunk.code) { segments.push({ type: 'text', text: chunk.text }); return; }
-      var s = chunk.text;
-      var i = 0;
-      var tagRe = /<([A-Z][A-Za-z0-9]*)(\s[^<>]*?)?(\/?)>/g;
-      var dirRe = /^[ \t]*(import|export)\s[^\n]*$/gm;
-      // directives first: mark ranges
-      var directives = [];
-      var dm;
-      while ((dm = dirRe.exec(s))) directives.push({ start: dm.index, end: dm.index + dm[0].length, text: dm[0].trim() });
-
-      function pushText(from, to) {
-        if (to <= from) return;
-        var slice = s.slice(from, to);
-        var pos = 0;
-        directives.forEach(function (d) {
-          var ds = d.start - from;
-          var de = d.end - from;
-          if (de <= 0 || ds >= slice.length) return;
-          if (ds > pos) segments.push({ type: 'text', text: slice.slice(pos, ds) });
-          segments.push({ type: 'directive', text: d.text });
-          pos = Math.max(pos, de);
-        });
-        if (pos < slice.length) segments.push({ type: 'text', text: slice.slice(pos) });
+    function lineStart(pos) { return pos === 0 || text.charAt(pos - 1) === '\n'; }
+    function isEscapedPunct(pos) {
+      return text.charAt(pos) === '\\' && /[!-/:-@\[-`{-~]/.test(text.charAt(pos + 1) || '');
+    }
+    // End index (after the closing line) if a fence opens at pos, else -1.
+    function fenceEnd(pos) {
+      if (!lineStart(pos)) return -1;
+      var m = /^ {0,3}(`{3,}|~{3,})([^\n]*)(?:\r?\n|$)/.exec(text.slice(pos));
+      if (!m) return -1;
+      if (m[1].charAt(0) === '`' && m[2].indexOf('`') !== -1) return -1; // info string rule
+      var rest = pos + m[0].length;
+      if (rest >= text.length) return text.length;
+      var closeRe = new RegExp('^ {0,3}' + (m[1].charAt(0) === '`' ? '`' : '~') +
+        '{' + m[1].length + ',}[ \t]*(?:\r?\n|$)', 'gm');
+      closeRe.lastIndex = rest;
+      var cm = closeRe.exec(text);
+      return cm ? closeRe.lastIndex : text.length;
+    }
+    function commentEnd(pos) {
+      if (text.slice(pos, pos + 4) !== '<!--') return -1;
+      var a = text.indexOf('-->', pos + 4);
+      var b = text.indexOf('--!>', pos + 4);
+      if (a === -1 && b === -1) return text.length;
+      if (b !== -1 && (a === -1 || b < a)) return b + 4;
+      return a + 3;
+    }
+    // Inline code span: exact-length backtick run, never across a blank
+    // line (two stray backticks in different paragraphs are not a span).
+    function inlineCodeEnd(pos) {
+      var m = /^`+/.exec(text.slice(pos));
+      if (!m) return -1;
+      var ticks = m[0].length;
+      var j = pos + ticks;
+      while (j < text.length) {
+        var c = text.charAt(j);
+        if (c === '`') {
+          var run = 0;
+          while (text.charAt(j + run) === '`') run += 1;
+          if (run === ticks) return j + run;
+          j += run;
+        } else if (c === '\n' && /^\n[ \t]*\n/.test(text.slice(j))) return -1;
+        else j += 1;
       }
-
-      var m;
-      while ((m = tagRe.exec(s))) {
-        var name = m[1];
-        var selfClose = m[3] === '/';
-        var children = '';
-        var end = tagRe.lastIndex;
-        if (!selfClose) {
-          // find matching close, counting same-name nesting
-          var depth = 1;
-          var scan = new RegExp('<(/?)' + name + '(\\s[^<>]*?)?(/?)>', 'g');
-          scan.lastIndex = end;
-          var sm;
-          var found = false;
-          while ((sm = scan.exec(s))) {
-            if (sm[1] === '/') {
-              depth -= 1;
-              if (depth === 0) {
-                children = s.slice(end, sm.index);
-                end = scan.lastIndex;
-                found = true;
-                break;
-              }
-            } else if (sm[3] !== '/') depth += 1;
-          }
-          if (!found) continue; // unclosed tag: leave as plain text
+      return -1;
+    }
+    // Lowercase HTML tag / autolink span, so a component-looking string
+    // inside an attribute value is never transformed.
+    function htmlTagEnd(pos) {
+      var m = /^<\/?[A-Za-z][A-Za-z0-9-]*/.exec(text.slice(pos));
+      if (!m) return -1;
+      var j = pos + m[0].length;
+      var quote = '';
+      while (j < text.length) {
+        var c = text.charAt(j);
+        if (quote) { if (c === quote) quote = ''; }
+        else if (c === '"' || c === "'") quote = c;
+        else if (c === '>') return j + 1;
+        else if (c === '\n' && /^\n[ \t]*\n/.test(text.slice(j))) return -1;
+        j += 1;
+      }
+      return -1;
+    }
+    // Matching close for `name`, counting same-name nesting and skipping
+    // fences / inline code / comments inside the children.
+    function findClose(name, from) {
+      if (closeWork > closeBudget) return null;
+      var depth = 1;
+      var j = from;
+      var closeRe = new RegExp('^</' + name + '\\s*>');
+      while (j < text.length) {
+        if ((closeWork += 1) > closeBudget) return null;
+        var fe = fenceEnd(j);
+        if (fe !== -1) { j = fe; continue; }
+        var ce = commentEnd(j);
+        if (ce !== -1) { j = ce; continue; }
+        if (isEscapedPunct(j)) { j += 2; continue; }
+        if (text.charAt(j) === '`') {
+          var ie = inlineCodeEnd(j);
+          if (ie !== -1) { j = ie; continue; }
         }
-        pushText(i, m.index);
-        segments.push({ type: 'component', name: name, props: parseProps(m[2] || ''), children: children, raw: s.slice(m.index, end) });
-        i = end;
-        tagRe.lastIndex = end;
+        if (text.charAt(j) === '<') {
+          var cm = closeRe.exec(text.slice(j));
+          if (cm) {
+            depth -= 1;
+            if (depth === 0) return { childrenEnd: j, end: j + cm[0].length };
+            j += cm[0].length;
+            continue;
+          }
+          var om = tagRe.exec(text.slice(j));
+          if (om && om[1] === name && om[3] !== '/') { depth += 1; j += om[0].length; continue; }
+          var he = htmlTagEnd(j);
+          if (he !== -1) { j = he; continue; }
+        }
+        j += 1;
       }
-      pushText(i, s.length);
-    });
+      return null;
+    }
+
+    while (i < text.length) {
+      var fe = fenceEnd(i);
+      if (fe !== -1) { i = fe; continue; }
+      var ce = commentEnd(i);
+      if (ce !== -1) { i = ce; continue; }
+      if (isEscapedPunct(i)) { i += 2; continue; }
+      if (text.charAt(i) === '`') {
+        var ie = inlineCodeEnd(i);
+        i = ie !== -1 ? ie : i + 1;
+        continue;
+      }
+      if (lineStart(i)) {
+        var dm = /^[ \t]*(import|export)\s[^\n]*/.exec(text.slice(i));
+        if (dm) {
+          flush(i);
+          segments.push({ type: 'directive', text: dm[0].trim() });
+          i += dm[0].length;
+          textStart = i;
+          continue;
+        }
+      }
+      if (text.charAt(i) === '<') {
+        var m = tagRe.exec(text.slice(i));
+        if (m) {
+          if (m[3] === '/') {
+            flush(i);
+            segments.push({ type: 'component', name: m[1], props: parseProps(m[2] || ''), children: '', raw: m[0] });
+            i += m[0].length;
+            textStart = i;
+            continue;
+          }
+          var close = findClose(m[1], i + m[0].length);
+          if (close) {
+            flush(i);
+            segments.push({
+              type: 'component', name: m[1], props: parseProps(m[2] || ''),
+              children: text.slice(i + m[0].length, close.childrenEnd),
+              raw: text.slice(i, close.end)
+            });
+            i = close.end;
+            textStart = i;
+            continue;
+          }
+          i += m[0].length; // unclosed tag: plain text; inner components still scan
+          continue;
+        }
+        var he = htmlTagEnd(i);
+        if (he !== -1) { i = he; continue; }
+      }
+      i += 1;
+    }
+    flush(text.length);
     return segments;
   }
 
@@ -158,54 +370,64 @@
 
   function embedFor(name, props) {
     var url = safeHttpsUrl(props.url || props.href || props.src || '');
-    var title = String(props.title || props.caption || props.alt || '').trim();
+    // Embed titles/alts ride into the export frontmatter/JSON verbatim:
+    // cap like the known fields (platform title 200 / alt 500), or one
+    // pasted document becomes a megabyte embed title in every copy.
+    var title = capText(String(props.title || props.caption || props.alt || '').trim(), 200);
     if (name === 'YouTube') {
       var id = String(props.id || '').trim();
       if (!id && url) {
-        var ym = url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,20})/);
+        // Real share links: m./music. hosts, nocookie embeds, /live/,
+        // and watch URLs where v= is not the first parameter
+        // (?time_continue=…&v=…) all placeholdered before.
+        var ym = url.match(/^https:\/\/(?:(?:www\.|m\.|music\.)?youtube\.com\/(?:shorts\/|embed\/|live\/|v\/)|(?:www\.)?youtube-nocookie\.com\/embed\/|youtu\.be\/)([A-Za-z0-9_-]{6,20})(?![A-Za-z0-9_-])/i) ||
+          url.match(/^https:\/\/(?:www\.|m\.|music\.)?youtube\.com\/watch\?[^#]*?[?&]?v=([A-Za-z0-9_-]{6,20})(?![A-Za-z0-9_-])/i);
         if (ym) id = ym[1];
       }
       if (!/^[A-Za-z0-9_-]{6,20}$/.test(id)) return null;
       return { type: 'youtube', id: id, url: 'https://www.youtube.com/watch?v=' + id, title: title || 'YouTube video' };
     }
     if (name === 'Spotify') {
-      if (!/^https:\/\/open\.spotify\.com\/(track|album|playlist|episode|show)\/[A-Za-z0-9]+/.test(url)) return null;
+      if (!/^https:\/\/open\.spotify\.com\/(intl-[a-z]{2}(-[a-z]{2})?\/)?(embed\/)?(track|album|playlist|episode|show)\/[A-Za-z0-9]{1,64}\/?(?:[?#].*)?$/i.test(url)) return null; // intl-/embed/ URLs validate in platform; placeholder here broke parity
       return { type: 'spotify', url: url, title: title || 'Spotify' };
     }
     if (name === 'Tweet') {
-      if (!url && props.id && /^\d+$/.test(String(props.id))) url = 'https://x.com/i/status/' + props.id;
-      if (!/^https:\/\/(x\.com|twitter\.com)\/[\w]+\/status\/\d+/.test(url)) return null;
+      if (!url && props.id && /^\d{1,25}$/.test(String(props.id))) url = 'https://x.com/i/status/' + props.id;
+      if (!/^https:\/\/(www\.|mobile\.)?(x\.com|twitter\.com)\/[\w]{1,64}\/status\/\d{1,25}\/?(?:[?#].*)?$/i.test(url)) return null;
       return { type: 'tweet', url: url, title: title || 'Post on X' };
     }
     if (name === 'CodePen') {
-      if (!url && props.user && props.slug) url = 'https://codepen.io/' + props.user + '/pen/' + props.slug;
-      if (!/^https:\/\/codepen\.io\/[\w-]+\/(pen|details|embed)\/[\w-]+/.test(url)) return null;
+      if (!url && /^[\w-]{1,64}$/.test(String(props.user || '')) && /^[\w-]{1,64}$/.test(String(props.slug || ''))) url = 'https://codepen.io/' + props.user + '/pen/' + props.slug;
+      if (!/^https:\/\/codepen\.io\/[\w-]{1,64}\/(pen|details|embed|full|debug)\/[\w-]{1,64}\/?(?:[?#].*)?$/i.test(url)) return null;
       return { type: 'codepen', url: url, title: title || 'CodePen pen' };
     }
     if (name === 'Image') {
-      var src = safeHttpsUrl(props.src || props.url || '');
+      var src = safeImageUrl(props.src || props.url || '');
       if (!src) return null;
-      return { type: 'image', url: src, title: title || String(props.alt || 'Image'), alt: String(props.alt || '') };
+      return { type: 'image', url: src, title: title || capText(String(props.alt || 'Image'), 200), alt: capText(String(props.alt || ''), 500) };
     }
     if (name === 'Mermaid') return { type: 'mermaid', title: title || 'Mermaid diagram' };
     return null;
   }
 
-  function collectEmbeds(source) {
+  var MAX_NESTING = 24;
+
+  function collectEmbeds(source, depth) {
+    if ((depth || 0) > MAX_NESTING) return [];
     var embeds = [];
     scanComponents(source).forEach(function (seg) {
       if (seg.type !== 'component' || !ALLOWED[seg.name]) return;
       var embed = embedFor(seg.name, seg.props);
       if (embed) embeds.push(embed);
-      if (seg.children) embeds = embeds.concat(collectEmbeds(seg.children));
+      if (seg.children) embeds = embeds.concat(collectEmbeds(seg.children, (depth || 0) + 1));
     });
     return embeds;
   }
 
   /* ---------- preview cards (HTML strings; DOMPurify runs after) ---------- */
 
-  function innerMarkdownHtml(children) {
-    var transformed = transformMdx(String(children || '').trim());
+  function innerMarkdownHtml(children, depth) {
+    var transformed = transformMdx(String(children || '').trim(), depth);
     if (global.marked && (global.marked.parse || global.marked.marked)) {
       try {
         return global.marked.parse ? global.marked.parse(transformed) : global.marked.marked(transformed);
@@ -217,7 +439,7 @@
   function card(kind, icon, title, bodyHtml, href) {
     var head = '<span class="mdx-card__icon" aria-hidden="true">' + escapeHtml(icon) + '</span>' +
       '<span class="mdx-card__kind">' + escapeHtml(kind) + '</span>' +
-      (title ? '<strong class="mdx-card__title">' + escapeHtml(title) + '</strong>' : '');
+      (title ? '<strong class="mdx-card__title">' + escapeHtml(capText(title, 200)) + '</strong>' : '');
     var link = href ? '<a class="mdx-card__link" href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer">Open ↗</a>' : '';
     return '\n\n<div class="mdx-card mdx-card--' + escapeHtml(kind.toLowerCase().replace(/[^a-z]+/g, '-')) + '">' +
       '<div class="mdx-card__head">' + head + link + '</div>' +
@@ -233,22 +455,39 @@
       '</span></div>\n\n';
   }
 
+  // Decimal only, matching the publish check: Number() also accepts
+  // 0x10/0b101, so preview rendered values publish then rejected.
+  function decimalValue(value) {
+    var text = String(value == null ? '' : value).trim();
+    return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(text) ? Number(text) : NaN;
+  }
+
   function chartHtml(props) {
     var pairs = String(props.data || '').split(',').map(function (part) {
-      var bits = part.split(':');
-      return { label: (bits[0] || '').trim(), value: Number(bits[1]) };
+      var at = part.lastIndexOf(':');
+      return at < 0 ? { label: '', value: NaN }
+        : { label: part.slice(0, at).trim(), value: decimalValue(part.slice(at + 1)) };
     }).filter(function (p) { return p.label && isFinite(p.value); });
+    pairs = pairs.slice(0, 60); // a pasted mega-series must not build thousands of DOM rows
     if (!pairs.length) return '<p class="mdx-card__muted">No chart data (use data="Label:10,Other:20").</p>';
     var max = Math.max.apply(null, pairs.map(function (p) { return Math.abs(p.value); }).concat([1]));
     return pairs.map(function (p) {
       var pct = Math.round((Math.abs(p.value) / max) * 100 / 5) * 5;
-      return '<div class="mdx-chart__row"><span class="mdx-chart__label">' + escapeHtml(p.label) + '</span>' +
-        '<span class="mdx-chart__track"><span class="mdx-chart__bar mdx-w-' + pct + '"></span></span>' +
+      return '<div class="mdx-chart__row"><span class="mdx-chart__label">' + escapeHtml(capText(p.label, 120)) + '</span>' +
+        '<span class="mdx-chart__track"><span class="mdx-chart__bar' + (p.value < 0 ? ' mdx-chart__bar--neg' : '') + ' mdx-w-' + pct + '"></span></span>' +
         '<span class="mdx-chart__value">' + escapeHtml(p.value) + '</span></div>';
     }).join('');
   }
 
-  function renderComponentPreview(seg) {
+  function validIsoDate(value) {
+    var m = String(value || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return false;
+    var d = new Date(Date.UTC(2000, +m[2] - 1, +m[3]));
+    d.setUTCFullYear(+m[1]); // Date.UTC maps years 0-99 onto 1900-1999
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+  }
+
+  function renderComponentPreview(seg, depth) {
     var name = seg.name;
     var props = seg.props;
     var children = String(seg.children || '');
@@ -259,10 +498,10 @@
     var embed = embedFor(name, props);
     switch (name) {
       case 'Callout': {
-        var type = /^(note|tip|important|warning|caution)$/i.test(props.type || '') ? props.type.toLowerCase() : 'note';
+        var type = /^(note|tip|important|warning|caution)$/i.test(String(props.type || '').trim()) ? String(props.type).trim().toLowerCase() : 'note';
         return '\n\n<blockquote class="md-callout md-callout--' + type + ' mdx-callout">' +
-          '<div class="callout-label">' + escapeHtml(props.title || type) + '</div>' +
-          innerMarkdownHtml(children) + '</blockquote>\n\n';
+          '<div class="callout-label">' + escapeHtml(capText(props.title || type, 200)) + '</div>' +
+          innerMarkdownHtml(children, (depth || 0) + 1) + '</blockquote>\n\n';
       }
       case 'YouTube':
       case 'Spotify':
@@ -270,47 +509,51 @@
       case 'CodePen':
         if (!embed) return placeholder(name, 'missing or non-https / unrecognised embed URL');
         return card(name, ALLOWED[name].icon, embed.title,
-          '<span class="mdx-card__url">' + escapeHtml(embed.url) + '</span>', embed.url);
+          '<span class="mdx-card__url">' + escapeHtml(capText(embed.url, 300)) + '</span>', embed.url);
       case 'Image':
-        if (!embed) return placeholder(name, 'image src must be an https URL');
+        if (!embed) return placeholder(name, 'image src must be an https or site-relative URL');
         return card('Image', '🖼', embed.title,
-          '<img class="mdx-card__img" src="' + escapeHtml(embed.url) + '" alt="' + escapeHtml(embed.alt || embed.title) + '" loading="lazy" />' +
-          (props.caption ? '<span class="mdx-card__caption">' + escapeHtml(props.caption) + '</span>' : ''), embed.url);
+          '<img class="mdx-card__img" src="' + escapeHtml(embed.url) + '" alt="' + escapeHtml(capText(embed.alt || embed.title, 300)) + '" loading="lazy" referrerpolicy="no-referrer" decoding="async" />' +
+          (props.caption ? '<span class="mdx-card__caption">' + escapeHtml(capText(props.caption, 300)) + '</span>' : ''), embed.url);
       case 'Mermaid':
         return card('Mermaid', '◇', props.title || 'Diagram',
-          '<pre class="mdx-card__code"><code>' + escapeHtml(children.trim()) + '</code></pre>');
+          '<pre class="mdx-card__code"><code>' + escapeHtml(capText(children.trim(), 4000)) + '</code></pre>');
       case 'Table':
-        return card('Table', '▦', props.caption || props.title || '', innerMarkdownHtml(children));
+        return card('Table', '▦', props.caption || props.title || '', innerMarkdownHtml(children, (depth || 0) + 1));
       case 'Calendar': {
         var date = String(props.date || '').trim();
         return card('Calendar', '🗓', props.title || 'Event',
-          (date ? '<span class="mdx-card__date">' + escapeHtml(date) + '</span>' : '') +
-          (props.description ? '<p>' + escapeHtml(props.description) + '</p>' : '') +
-          (children.trim() ? innerMarkdownHtml(children) : ''));
+          (date ? '<span class="mdx-card__date">' + escapeHtml(date) + (validIsoDate(date) ? '' : ' (not a real date — use YYYY-MM-DD)') + '</span>' : '') +
+          (props.description ? '<p>' + escapeHtml(capText(props.description, 500)) + '</p>' : '') +
+          (children.trim() ? innerMarkdownHtml(children, (depth || 0) + 1) : ''));
       }
       case 'Chart':
         return card('Chart', '📊', props.title || 'Chart', chartHtml(props));
       case 'Quiz': {
         var options = String(props.options || '').split('|').map(function (o) { return o.trim(); }).filter(Boolean);
-        var body = '<p class="mdx-quiz__q">' + escapeHtml(props.question || children.trim() || 'Question') + '</p>' +
-          (options.length ? '<ol class="mdx-quiz__options">' + options.map(function (o) { return '<li>' + escapeHtml(o) + '</li>'; }).join('') + '</ol>' : '') +
-          (props.answer ? '<details class="mdx-quiz__answer"><summary>Show answer</summary><p>' + escapeHtml(props.answer) + '</p></details>' : '');
+        var shownOptions = options.slice(0, 200); // preview DOM cap; .md export keeps every option
+        var body = '<p class="mdx-quiz__q">' + escapeHtml(capText(props.question || children.trim() || 'Question', 500)) + '</p>' +
+          (options.length ? '<ol class="mdx-quiz__options">' + shownOptions.map(function (o) { return '<li>' + escapeHtml(capText(o, 200)) + '</li>'; }).join('') +
+            (options.length > shownOptions.length ? '<li>+' + (options.length - shownOptions.length) + ' more options</li>' : '') + '</ol>' : '') +
+          (props.answer ? '<details class="mdx-quiz__answer"><summary>Show answer</summary><p>' + escapeHtml(capText(props.answer, 500)) + '</p></details>' : '');
         return card('Quiz', '❓', props.title || '', body);
       }
       case 'Timeline': {
         var lines = children.split(/\r?\n/).map(function (l) { return l.trim().replace(/^[-*]\s*/, ''); }).filter(Boolean);
-        var items = lines.map(function (line) {
+        var shownLines = lines.slice(0, 200); // preview DOM cap; export keeps all
+        var items = shownLines.map(function (line) {
           var bits = line.split(/\s+[—–-]\s+/);
-          return '<li><strong>' + escapeHtml(bits[0]) + '</strong>' +
-            (bits.length > 1 ? '<span>' + escapeHtml(bits.slice(1).join(' — ')) + '</span>' : '') + '</li>';
-        }).join('');
+          return '<li><strong>' + escapeHtml(capText(bits[0], 200)) + '</strong>' +
+            (bits.length > 1 ? '<span>' + escapeHtml(capText(bits.slice(1).join(' — '), 300)) + '</span>' : '') + '</li>';
+        }).join('') + (lines.length > shownLines.length ? '<li>+' + (lines.length - shownLines.length) + ' more milestones</li>' : '');
         return card('Timeline', '⏳', props.title || 'Timeline',
           items ? '<ol class="mdx-timeline">' + items + '</ol>' : '<p class="mdx-card__muted">Add one milestone per line.</p>');
       }
       case 'Calculator': {
         var keys = ['7','8','9','/','4','5','6','*','1','2','3','-','0','.','=','+','C','(',')','%'];
+        var keyLabels = { '/': 'Divide', '*': 'Multiply', '-': 'Minus', '+': 'Plus', '=': 'Equals', 'C': 'Clear', '%': 'Percent', '.': 'Decimal point', '(': 'Open bracket', ')': 'Close bracket' };
         var buttons = keys.map(function (k) {
-          return '<button type="button" class="mdx-calc__key" data-calc-key="' + k + '">' + k + '</button>';
+          return '<button type="button" class="mdx-calc__key" data-calc-key="' + k + '" aria-label="' + (keyLabels[k] || k) + '">' + k + '</button>';
         }).join('');
         return card('Calculator', '🧮', props.title || 'Calculator',
           '<div class="mdx-calc"><output class="mdx-calc__display" aria-live="polite">0</output>' +
@@ -318,22 +561,24 @@
       }
       case 'Accordion':
         return card('Accordion', '▸', '', '<details class="mdx-accordion"><summary>' +
-          escapeHtml(props.title || 'Details') + '</summary>' + innerMarkdownHtml(children) + '</details>');
+          escapeHtml(capText(props.title || 'Details', 200)) + '</summary>' + innerMarkdownHtml(children, (depth || 0) + 1) + '</details>');
       case 'Steps': {
-        var stepLines = children.split(/\r?\n/).map(function (l) { return l.trim().replace(/^[-*\d.]+\s*/, ''); }).filter(Boolean);
+        var stepLines = children.split(/\r?\n/).map(function (l) { return l.trim().replace(/^(?:[-*]\s+|\d+[.)]\s+)/, ''); }).filter(Boolean);
+        var shownSteps = stepLines.slice(0, 200); // preview DOM cap; export keeps all
         return card('Steps', '☰', props.title || 'Steps',
-          stepLines.length ? '<ol class="mdx-steps">' + stepLines.map(function (l) { return '<li>' + escapeHtml(l) + '</li>'; }).join('') + '</ol>'
+          stepLines.length ? '<ol class="mdx-steps">' + shownSteps.map(function (l) { return '<li>' + escapeHtml(capText(l, 300)) + '</li>'; }).join('') +
+            (stepLines.length > shownSteps.length ? '<li>+' + (stepLines.length - shownSteps.length) + ' more steps</li>' : '') + '</ol>'
             : '<p class="mdx-card__muted">Add one step per line.</p>');
       }
       case 'Badge': {
-        var tone = /^(note|tip|important|warning|caution)$/i.test(props.tone || '') ? props.tone.toLowerCase() : 'note';
-        return '\n\n<span class="mdx-badge mdx-badge--' + tone + '">' + escapeHtml(props.label || children.trim() || 'Badge') + '</span>\n\n';
+        var tone = /^(note|tip|important|warning|caution)$/i.test(String(props.tone || '').trim()) ? String(props.tone).trim().toLowerCase() : 'note';
+        return '\n\n<span class="mdx-badge mdx-badge--' + tone + '">' + escapeHtml(capText(props.label || children.trim() || 'Badge', 200)) + '</span>\n\n';
       }
       case 'Progress': {
-        var value = Math.max(0, Math.min(100, Number(props.value) || 0));
+        var value = Math.round(Math.max(0, Math.min(100, decimalValue(props.value) || 0)) * 10) / 10;
         var pct5 = Math.round(value / 5) * 5;
         return card('Progress', '▰', props.label || 'Progress',
-          '<div class="mdx-chart__row"><span class="mdx-chart__track"><span class="mdx-chart__bar mdx-w-' + pct5 + '"></span></span>' +
+          '<div class="mdx-chart__row"><span class="mdx-chart__track" role="progressbar" aria-label="' + escapeHtml(capText(props.label || 'Progress', 200)) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + value + '"><span class="mdx-chart__bar mdx-w-' + pct5 + '"></span></span>' +
           '<span class="mdx-chart__value">' + value + '%</span></div>');
       }
       default:
@@ -342,80 +587,99 @@
   }
 
   // MDX -> Markdown with HTML cards, ready for marked + DOMPurify.
-  function transformMdx(source) {
+  function transformMdx(source, depth) {
+    // A crafted/imported document nesting components thousands deep
+    // recursed until the preview threw a stack overflow.
+    if ((depth || 0) > MAX_NESTING) return placeholder('MDX', 'nested too deeply to render safely');
     return scanComponents(source).map(function (seg) {
       if (seg.type === 'text') return seg.text;
       if (seg.type === 'directive') return placeholder(seg.text.split(/\s/)[0], seg.text);
-      return renderComponentPreview(seg);
+      return renderComponentPreview(seg, depth || 0);
     }).join('');
   }
 
   /* ---------- Markdown-safe conversion (portfolio .md target) ---------- */
 
-  function componentToMarkdown(seg) {
+  function componentToMarkdown(seg, depth) {
     var props = seg.props;
     var children = String(seg.children || '').trim();
     if (!ALLOWED[seg.name]) return '<!-- InkForge: <' + seg.name + '> is not allowlisted; kept out of the .md export. -->';
     var embed = embedFor(seg.name, props);
     switch (seg.name) {
       case 'Callout': {
-        var type = /^(note|tip|important|warning|caution)$/i.test(props.type || '') ? props.type.toUpperCase() : 'NOTE';
+        var type = /^(note|tip|important|warning|caution)$/i.test(String(props.type || '').trim()) ? String(props.type).trim().toUpperCase() : 'NOTE';
         var lines = ['> [!' + type + ']'];
-        if (props.title) lines.push('> **' + props.title + '**');
-        toMarkdownSafe(children).split(/\r?\n/).forEach(function (l) { lines.push('> ' + l); });
+        if (props.title) lines.push('> **' + escapeMdInline(props.title) + '**');
+        toMarkdownSafe(children, (depth || 0) + 1).split(/\r?\n/).forEach(function (l) { lines.push('> ' + l); });
         return lines.join('\n');
       }
       case 'YouTube': case 'Spotify': case 'Tweet': case 'CodePen':
-        return embed ? '[' + embed.title + '](' + embed.url + ')' : '<!-- InkForge: invalid ' + seg.name + ' embed omitted. -->';
+        return embed ? '[' + escapeMdInline(embed.title) + '](' + mdDestination(embed.url) + ')' : '<!-- InkForge: invalid ' + seg.name + ' embed omitted. -->';
       case 'Image':
-        return embed ? '![' + (embed.alt || embed.title) + '](' + embed.url + ')' + (props.caption ? '\n\n*' + props.caption + '*' : '') : '<!-- InkForge: invalid Image omitted. -->';
-      case 'Mermaid':
-        return '```mermaid\n' + children + '\n```';
+        return embed ? '![' + escapeMdInline(embed.alt || embed.title) + '](' + mdDestination(embed.url) + ')' + (props.caption ? '\n\n*' + escapeMdInline(props.caption) + '*' : '') : '<!-- InkForge: invalid Image omitted. -->';
+      case 'Mermaid': {
+        // Fence must outgrow any backtick run in the diagram source, or
+        // the rest of the source breaks out as live Markdown.
+        var longestRun = 0;
+        (children.match(/`+/g) || []).forEach(function (run) { longestRun = Math.max(longestRun, run.length); });
+        var fence = new Array(Math.max(3, longestRun + 1) + 1).join('`');
+        return fence + 'mermaid\n' + children + '\n' + fence;
+      }
       case 'Table':
-        return (props.caption ? '**' + props.caption + '**\n\n' : '') + toMarkdownSafe(children);
+        return (props.caption ? '**' + escapeMdInline(props.caption) + '**\n\n' : '') + toMarkdownSafe(children, (depth || 0) + 1);
       case 'Calendar':
-        return '**' + (props.date ? props.date + ' — ' : '') + (props.title || 'Event') + '**' +
-          (props.description ? '\n\n' + props.description : '') + (children ? '\n\n' + toMarkdownSafe(children) : '');
+        return '**' + (props.date ? escapeMdInline(props.date) + ' — ' : '') + escapeMdInline(props.title || 'Event') + '**' +
+          (props.description ? '\n\n' + escapeMdInline(props.description) : '') + (children ? '\n\n' + toMarkdownSafe(children, (depth || 0) + 1) : '');
       case 'Chart': {
         var rows = String(props.data || '').split(',').map(function (p) {
-          var b = p.split(':'); return '| ' + (b[0] || '').trim() + ' | ' + (b[1] || '').trim() + ' |';
-        }).filter(function (r) { return r.indexOf('|  |') === -1; });
-        return (props.title ? '**' + props.title + '**\n\n' : '') + '| Label | Value |\n| --- | --- |\n' + rows.join('\n');
+          var at = p.lastIndexOf(':');
+          if (at < 0) return '';
+          var label = p.slice(0, at).trim();
+          var value = decimalValue(p.slice(at + 1));
+          // Same validity rule as preview/publish check: non-numeric or
+          // label-less pairs are dropped, and a | in a label cannot
+          // split the table row into extra columns.
+          return label && isFinite(value) ? '| ' + escapeMdInline(label) + ' | ' + value + ' |' : '';
+        }).filter(Boolean).slice(0, 60);
+        return (props.title ? '**' + escapeMdInline(props.title) + '**\n\n' : '') + '| Label | Value |\n| --- | --- |\n' + rows.join('\n');
       }
       case 'Quiz': {
         var opts = String(props.options || '').split('|').map(function (o) { return o.trim(); }).filter(Boolean);
-        return '**Quiz: ' + (props.question || children) + '**\n\n' +
-          opts.map(function (o, idx) { return (idx + 1) + '. ' + o; }).join('\n') +
-          (props.answer ? '\n\n<details><summary>Answer</summary>' + props.answer + '</details>' : '');
+        return '**Quiz: ' + escapeMdInline(props.question || children) + '**\n\n' +
+          opts.map(function (o, idx) { return (idx + 1) + '. ' + escapeMdInline(o); }).join('\n') +
+          (props.answer ? '\n\n<details><summary>Answer</summary>' + escapeMdInline(props.answer) + '</details>' : '');
       }
       case 'Timeline':
-        return (props.title ? '**' + props.title + '**\n\n' : '') + children.split(/\r?\n/)
+        return (props.title ? '**' + escapeMdInline(props.title) + '**\n\n' : '') + children.split(/\r?\n/)
           .map(function (l) { return l.trim(); }).filter(Boolean)
-          .map(function (l) { return '- ' + l.replace(/^[-*]\s*/, ''); }).join('\n');
+          .map(function (l) { return '- ' + escapeMdInline(l.replace(/^[-*]\s*/, '')); }).join('\n');
       case 'Calculator':
         return '<!-- InkForge: interactive <Calculator> has no Markdown equivalent; omitted from .md export. -->';
       case 'Accordion':
-        return '<details><summary>' + (props.title || 'Details') + '</summary>\n\n' + toMarkdownSafe(children) + '\n\n</details>';
+        return '<details><summary>' + escapeMdInline(props.title || 'Details') + '</summary>\n\n' + toMarkdownSafe(children, (depth || 0) + 1) + '\n\n</details>';
       case 'Steps':
-        return (props.title ? '**' + props.title + '**\n\n' : '') + children.split(/\r?\n/)
-          .map(function (l) { return l.trim().replace(/^[-*\d.]+\s*/, ''); }).filter(Boolean)
-          .map(function (l, idx) { return (idx + 1) + '. ' + l; }).join('\n');
+        return (props.title ? '**' + escapeMdInline(props.title) + '**\n\n' : '') + children.split(/\r?\n/)
+          .map(function (l) { return l.trim().replace(/^(?:[-*]\s+|\d+[.)]\s+)/, ''); }).filter(Boolean)
+          .map(function (l, idx) { return (idx + 1) + '. ' + escapeMdInline(l); }).join('\n');
       case 'Badge':
-        return '**[' + (props.label || children || 'Badge') + ']**';
+        return '**[' + escapeMdInline(props.label || children || 'Badge') + ']**';
       case 'Progress': {
-        var v = Math.max(0, Math.min(100, Number(props.value) || 0));
-        return '**' + (props.label || 'Progress') + ': ' + v + '%**';
+        var v = Math.round(Math.max(0, Math.min(100, decimalValue(props.value) || 0)) * 10) / 10;
+        return '**' + escapeMdInline(props.label || 'Progress') + ': ' + v + '%**';
       }
       default:
         return '';
     }
   }
 
-  function toMarkdownSafe(source) {
+  function toMarkdownSafe(source, depth) {
+    if ((depth || 0) > MAX_NESTING) return '<!-- InkForge: MDX nested too deeply; omitted from .md export. -->';
     return scanComponents(source).map(function (seg) {
       if (seg.type === 'text') return seg.text;
-      if (seg.type === 'directive') return '<!-- InkForge: MDX directive omitted from .md export: ' + seg.text.replace(/-->/g, '-- >') + ' -->';
-      return '\n\n' + componentToMarkdown(seg) + '\n\n';
+      // --!> closes an HTML comment too; either form would let the rest
+      // of the directive line break out as live Markdown/HTML.
+      if (seg.type === 'directive') return '<!-- InkForge: MDX directive omitted from .md export: ' + seg.text.replace(/--!?>/g, '-- >') + ' -->';
+      return '\n\n' + componentToMarkdown(seg, depth || 0) + '\n\n';
     }).join('').replace(/\n{3,}/g, '\n\n');
   }
 
@@ -423,69 +687,180 @@
 
   function parseFrontmatter(source) {
     var text = String(source || '');
-    var match = text.match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n?/);
+    var match = text.match(/^\uFEFF?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*\r?\n?/);
     if (!match) return { attributes: {}, body: text, hasFrontmatter: false };
     var attrs = {};
     var currentKey = null;
-    match[1].split(/\r?\n/).forEach(function (line) {
+    var fmLines = (match[1] || '').split(/\r?\n/);
+    for (var li = 0; li < fmLines.length; li++) {
+      var line = fmLines[li];
       var item = line.match(/^\s+-\s+(.*)$/);
       if (item && currentKey) {
         if (!Array.isArray(attrs[currentKey])) attrs[currentKey] = attrs[currentKey] ? [attrs[currentKey]] : [];
         attrs[currentKey].push(unquote(item[1].trim()));
-        return;
+        continue;
       }
       var kv = line.match(/^([A-Za-z_][\w-]*)\s*:\s*(.*)$/);
-      if (!kv) return;
+      if (!kv) continue;
+      // __proto__/constructor keys would mutate the attrs object's
+      // prototype instead of storing a value (array form especially).
+      if (kv[1] === '__proto__' || kv[1] === 'constructor' || kv[1] === 'prototype') { currentKey = null; continue; }
       currentKey = kv[1];
       var value = kv[2].trim();
+      var blockScalar = value.match(/^([>|])[+-]?[ \t]*(?:#.*)?$/);
+      if (blockScalar) {
+        // YAML folded/literal scalars (excerpt: > + indented lines)
+        // were stored as the literal '>' and the text dropped.
+        var collected = [];
+        var indent = null;
+        while (li + 1 < fmLines.length && (/^[ \t]+\S/.test(fmLines[li + 1]) || /^[ \t]*$/.test(fmLines[li + 1]))) {
+          li++;
+          var rawLine = fmLines[li];
+          if (rawLine.trim() && indent === null) indent = rawLine.match(/^[ \t]*/)[0].length;
+          collected.push(indent ? rawLine.slice(indent) : rawLine.trim());
+        }
+        while (collected.length && !collected[collected.length - 1].trim()) collected.pop();
+        attrs[currentKey] = blockScalar[1] === '|'
+          ? collected.join('\n')
+          : collected.join('\n').replace(/([^\n])\n(?=[^\n])/g, '$1 ');
+        continue;
+      }
       if (/^\[.*\]$/.test(value)) {
-        attrs[currentKey] = value.slice(1, -1).split(',').map(function (v) { return unquote(v.trim()); }).filter(Boolean);
+        var items = []; var buf = ''; var quote = '';
+        var chars = value.slice(1, -1).split('');
+        chars.forEach(function (ch, idx) {
+          // An escaped quote inside a quoted item (\"a\\"b\") must not
+          // end the string and swallow the following items.
+          if (quote && ch === quote && chars[idx - 1] === '\\' && quote === '"') { buf += ch; }
+          else if (quote) { buf += ch; if (ch === quote) quote = ''; }
+          else if (ch === '"' || ch === "'") { quote = ch; buf += ch; }
+          else if (ch === ',') { items.push(buf); buf = ''; }
+          else buf += ch;
+        });
+        items.push(buf);
+        attrs[currentKey] = items.map(function (v) { return unquote(v.trim()); }).filter(Boolean);
       } else if (value === '') attrs[currentKey] = '';
       else if (value === 'true' || value === 'false') attrs[currentKey] = value === 'true';
       else if (/^-?\d+(\.\d+)?$/.test(value)) attrs[currentKey] = Number(value);
       else attrs[currentKey] = unquote(value);
-    });
+    }
     return { attributes: attrs, body: text.slice(match[0].length), hasFrontmatter: true };
   }
 
   function unquote(value) {
     var v = String(value || '');
-    if ((v.charAt(0) === '"' && v.charAt(v.length - 1) === '"') || (v.charAt(0) === "'" && v.charAt(v.length - 1) === "'")) {
-      return v.slice(1, -1);
+    if (v.length >= 2 && v.charAt(0) === '"' && v.charAt(v.length - 1) === '"') {
+      // Export writes JSON-escaped double-quoted YAML; without decoding
+      // here every export->import cycle added another layer of
+      // backslashes to titles containing quotes.
+      try { return JSON.parse(v); } catch (e) { return v.slice(1, -1); }
+    }
+    if (v.length >= 2 && v.charAt(0) === "'" && v.charAt(v.length - 1) === "'") {
+      return v.slice(1, -1).replace(/''/g, "'");
     }
     return v;
   }
 
   function yamlValue(value) {
-    if (Array.isArray(value)) return '[' + value.map(function (v) { return JSON.stringify(String(v)); }).join(', ') + ']';
+    if (Array.isArray(value)) return '[' + value.map(function (v) { return JSON.stringify(cleanSurrogates(v)); }).join(', ') + ']';
     if (typeof value === 'boolean' || typeof value === 'number') return String(value);
-    return JSON.stringify(String(value == null ? '' : value));
+    return JSON.stringify(cleanSurrogates(value == null ? '' : value));
   }
 
   function slugify(text) {
-    return String(text || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
-      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'untitled';
+    // Keep Unicode letters/marks: a Hindi title used to slugify to
+    // 'untitled' (every Hindi post collided on untitled.mdx). Latin
+    // diacritics still fold via NFKD + combining-mark strip; Devanagari
+    // vowel signs are marks too, so only the Latin block is stripped.
+    var folded = String(text || '').toLowerCase().normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '');
+    var slug;
+    try {
+      slug = folded.replace(/[^\p{L}\p{N}\p{M}]+/gu, '-').replace(/^-+|-+$/g, '');
+    } catch (e) {
+      slug = folded.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    }
+    // A long H1 made a 400-char slug: the .mdx filename exceeded the
+    // 255-byte filesystem limit and the download silently failed.
+    slug = slug.slice(0, 80);
+    // 80 astral letters are 320 UTF-8 bytes: cap bytes too (255-byte
+    // filename limit), without splitting a surrogate pair.
+    slug = slug.replace(/[\uD800-\uDBFF]$/, '');
+    while (slug.length && unescape(encodeURIComponent(slug)).length > 200) slug = slug.replace(/.$/u, '');
+    return slug.replace(/-+$/, '') || 'untitled';
+  }
+
+  // Code/comments are not content: a fenced `# comment` is not the title
+  // and a fenced image is not the excerpt.
+  function stripCodeAndComments(body) {
+    return String(body || '')
+      .replace(/(^|\n) {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n {0,3}\2[^\n]*(?=\n|$)|$)/g, '$1')
+      .replace(/<!--[\s\S]*?-->/g, ' ')
+      .replace(/(`+)(?:(?!\1)[^\n]|\n(?!\s*\n))*?\1/g, ' ');
+  }
+
+  function cleanInlineText(value) {
+    return String(value || '')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/(\*\*|__|~~|`)/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // Lone surrogates (e.g. an excerpt sliced through an emoji) make
+  // JSON.stringify emit \ud83d escapes that YAML parsers reject.
+  function cleanSurrogates(value) {
+    return String(value == null ? '' : value)
+      .replace(/([\uD800-\uDBFF][\uDC00-\uDFFF])|[\uD800-\uDFFF]/g, function (m, pair) { return pair || '\uFFFD'; });
   }
 
   function buildPortfolioExport(source, fileName) {
     var parsed = parseFrontmatter(source);
     var attrs = Object.assign({}, parsed.attributes);
-    var body = parsed.body.replace(/^\s+/, '');
+    // Strip blank lines only: /^\s+/ also ate the indentation of a
+    // leading indented code block, turning it into a paragraph.
+    var body = parsed.body.replace(/^(?:[ \t]*\r?\n)+/, '');
     var base = String(fileName || 'untitled.md').replace(/\.[^.]+$/, '');
-    var h1 = body.match(/^#\s+(.+)$/m);
-    if (!attrs.title) attrs.title = h1 ? h1[1].trim() : base.replace(/[-_]+/g, ' ');
-    if (!attrs.slug) attrs.slug = slugify(attrs.title);
+    var prose = stripCodeAndComments(body);
+    // Frontmatter values are untrusted shapes: a list/number title or a
+    // javascript: cover must not ride into the portfolio export as-is,
+    // and the slug is always normalised (../../Evil Path was emitted raw).
+    ['title', 'excerpt', 'category', 'type', 'cover'].forEach(function (key) {
+      if (attrs[key] != null && typeof attrs[key] !== 'string') {
+        attrs[key] = typeof attrs[key] === 'number' || typeof attrs[key] === 'boolean' ? String(attrs[key]) : '';
+      }
+    });
+    var h1 = prose.match(/^#\s+(.+)$/m);
+    if (!attrs.title) attrs.title = h1 ? cleanInlineText(h1[1].replace(/\s+#+\s*$/, '')) : base.replace(/[-_]+/g, ' ');
+    attrs.title = cleanSurrogates(cleanSurrogates(attrs.title).slice(0, 300)); // slice can split a pair at the cap
+    attrs.slug = slugify(attrs.slug || attrs.title);
     if (!attrs.type) attrs.type = 'blog';
     if (!attrs.excerpt) {
-      var para = body.replace(/^#.*$/gm, '').split(/\n\s*\n/).map(function (p) {
-        return p.replace(/<[^>]+>/g, '').replace(/[#>*`\-]/g, '').trim();
+      var para = prose.replace(/^#.*$/gm, '').split(/\n\s*\n/).map(function (p) {
+        return cleanInlineText(p.replace(/^\s*(?:>|[-*+]|\d+[.)])\s+/gm, ''));
       }).filter(Boolean)[0] || '';
-      attrs.excerpt = para.slice(0, 180);
-    }
+      attrs.excerpt = cleanSurrogates(para.slice(0, 180));
+    } else attrs.excerpt = cleanSurrogates(attrs.excerpt.slice(0, 300));
     if (!attrs.tags) attrs.tags = [];
     if (typeof attrs.tags === 'string') attrs.tags = attrs.tags.split(',').map(function (t) { return t.trim(); }).filter(Boolean);
-    if (!attrs.category) attrs.category = '';
-    if (!attrs.cover) attrs.cover = '';
+    if (Array.isArray(attrs.tags)) attrs.tags = attrs.tags.map(function (t) { return cleanSurrogates(String(t).trim().slice(0, 64)); }).filter(Boolean).slice(0, 20);
+    else attrs.tags = [];
+    attrs.category = cleanSurrogates(cleanSurrogates(attrs.category || '').slice(0, 80));
+    attrs.type = cleanSurrogates(cleanSurrogates(attrs.type).slice(0, 40));
+    attrs.cover = safeImageUrl(attrs.cover || '');
+    // Extra frontmatter keys ride into the export verbatim: cap their
+    // shapes like the known fields, or one huge value bloats every
+    // .mdx/.md/JSON copy the admin pastes.
+    Object.keys(attrs).forEach(function (key) {
+      if (['title', 'slug', 'type', 'excerpt', 'category', 'tags', 'cover'].indexOf(key) !== -1) return;
+      var v = attrs[key];
+      if (typeof v === 'string') attrs[key] = cleanSurrogates(cleanSurrogates(v).slice(0, 1000));
+      else if (Array.isArray(v)) attrs[key] = v.slice(0, 50).map(function (item) {
+        return typeof item === 'string' ? cleanSurrogates(cleanSurrogates(item).slice(0, 200)) : item;
+      });
+    });
     var embeds = collectEmbeds(body);
     attrs.embeds = embeds;
 
@@ -530,27 +905,136 @@
     var body = parsed.body || '';
     var exported = buildPortfolioExport(source, fileName);
     var fm = exported.frontmatter;
-    var words = body.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+    // Code samples are not content: a fenced ![](x) or # comment must not
+    // fail the publish check or inflate the outline.
+    var prose = stripCodeAndComments(body);
+    var words = prose.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
     var headings = [];
-    body.split(/\r?\n/).forEach(function (line) {
+    prose.split(/\r?\n/).forEach(function (line) {
       var m = line.match(/^(#{1,6})\s+(.+)$/);
       if (m) headings.push({ level: m[1].length, text: m[2].trim() });
     });
-    var unknown = scanComponents(body).filter(function (seg) {
-      return seg.type === 'component' && !ALLOWED[seg.name];
-    }).map(function (seg) { return seg.name; });
-    var imagesNoAlt = (body.match(/!\[\s*\]\([^)]+\)/g) || []).length;
-    var emptyLinks = (body.match(/\[[^\]]*\]\(\s*\)/g) || []).length;
+    var unknown = [];
+    var imagesNoAlt = (prose.match(/!\[\s*\](?:\([^)]+\)|\[[^\]]*\])/g) || []).length;
+    var mdxProblems = [];
+    // Nested components are checked too: an invalid embed or unknown tag
+    // inside a <Callout> used to pass the publish check silently.
+    function walkComponents(segs, depth) {
+      segs.forEach(function (seg) {
+        if (seg.type !== 'component') return;
+        if (!ALLOWED[seg.name]) unknown.push(seg.name);
+        if (seg.name === 'Image' && !String(seg.props.alt || '').trim()) imagesNoAlt += 1;
+        checkComponent(seg);
+        if (seg.children && depth < MAX_NESTING) walkComponents(scanComponents(seg.children), depth + 1);
+      });
+    }
+    function checkComponent(seg) {
+      if (seg.type !== 'component' || !ALLOWED[seg.name]) return;
+      if (['YouTube','Spotify','Tweet','CodePen','Image'].indexOf(seg.name) !== -1 && !embedFor(seg.name, seg.props)) mdxProblems.push(seg.name + ' embed URL');
+      if (seg.name === 'Calendar' && seg.props.date && !validIsoDate(seg.props.date)) mdxProblems.push('Calendar date');
+      if (seg.name === 'Quiz' && seg.props.answer) {
+        var opts = String(seg.props.options || '').split('|').map(function (o) { return o.trim(); }).filter(Boolean);
+        if (opts.length && opts.indexOf(String(seg.props.answer).trim()) === -1) mdxProblems.push('Quiz answer not in options');
+      }
+      if (seg.name === 'Chart') {
+        var pairs = String(seg.props.data || '').split(',').map(function (part) {
+          var at = part.lastIndexOf(':');
+          return at < 0 ? null : { label: part.slice(0, at).trim(), value: part.slice(at + 1).trim() };
+        });
+        var labels = pairs.map(function (pair) { return pair && pair.label; });
+        // Platform registry caps Chart at 50 pairs: 51-60 rendered in
+        // preview (cap 60) and passed publish, then failed validation.
+        if (pairs.length > 50) mdxProblems.push('Chart data (at most 50 pairs)');
+        if (!pairs.length || pairs.some(function (pair) { return !pair || !pair.label || !/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(pair.value) /* renderer Number() shape: 5. and 1e3 both render */ || !isFinite(Number(pair.value)); }) ||
+            new Set(labels).size !== labels.length) mdxProblems.push('Chart data (unique Label:value pairs)');
+      }
+      if (seg.name === 'Progress') {
+        var pv = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(String(seg.props.value || '').trim()) ? Number(seg.props.value) : NaN; // +40/40./1e2 render in preview
+        if (!isFinite(pv) || pv < 0 || pv > 100) mdxProblems.push('Progress value 0-100');
+      }
+      if (seg.name === 'Calendar' && !String(seg.props.date || '').trim()) mdxProblems.push('Calendar date missing');
+      if (seg.name === 'Quiz') {
+        var qopts = String(seg.props.options || '').split('|').map(function (o) { return o.trim(); }).filter(Boolean);
+        if (qopts.length > 12) mdxProblems.push('Quiz options (at most 12)');
+        if (qopts.length < 2) mdxProblems.push('Quiz needs 2+ options');
+        else if (new Set(qopts).size !== qopts.length) mdxProblems.push('Quiz duplicate options');
+        if (!String(seg.props.question || seg.children || '').trim()) mdxProblems.push('Quiz question missing');
+      }
+      if (seg.name === 'Callout' && seg.props.type && !/^(note|tip|important|warning|caution)$/i.test(String(seg.props.type).trim())) mdxProblems.push('Callout type');
+      if (seg.name === 'Badge') {
+        if (seg.props.tone && !/^(note|tip|important|warning|caution)$/i.test(String(seg.props.tone).trim())) mdxProblems.push('Badge tone');
+        if (!String(seg.props.label || seg.children || '').trim()) mdxProblems.push('Badge label missing');
+      }
+      if (['Callout', 'Mermaid', 'Table', 'Accordion', 'Steps', 'Timeline'].indexOf(seg.name) !== -1 &&
+          !String(seg.children || '').trim()) mdxProblems.push(seg.name + ' body empty');
+      // Platform caps: Steps/Timeline 100 entries, Mermaid 200 lines.
+      // Preview shows 200 rows, so over-cap bodies looked fine here
+      // and only failed at portfolio validation.
+      if ((seg.name === 'Steps' || seg.name === 'Timeline') &&
+          String(seg.children || '').split(/\r?\n/).filter(function (l) { return l.trim(); }).length > 100)
+        mdxProblems.push(seg.name + ' entries (at most 100)');
+      if (seg.name === 'Mermaid' && String(seg.children || '').split(/\r?\n/).length > 200)
+        mdxProblems.push('Mermaid source (at most 200 lines)');
+    }
+    walkComponents(scanComponents(body), 0);
+    // Unclosed JSX renders as raw text in preview and breaks portfolio
+    // MDX, yet scanComponents silently skips it: balance open/close tags
+    // per name in prose (code already stripped) and flag any remainder.
+    var tagBalance = Object.create(null);
+    prose = prose.replace(/\\</g, ' ');
+    var tagScan = /<(\/?)([A-Z][A-Za-z0-9]*)((?:\s+(?:[^<>"'/]+|"[^"]*"|'[^']*'|\{[^{}]*\})+?)?)\s*(\/?)>/g;
+    var tm;
+    while ((tm = tagScan.exec(prose))) {
+      if (tm[4] === '/') continue;
+      tagBalance[tm[2]] = (tagBalance[tm[2]] || 0) + (tm[1] === '/' ? -1 : 1);
+    }
+    Object.keys(tagBalance).forEach(function (name) {
+      if (tagBalance[name] > 0) mdxProblems.push('Unclosed <' + name + '>');
+      else if (tagBalance[name] < 0) mdxProblems.push('Stray </' + name + '>');
+    });
+    var emptyLinks = (prose.match(/\[[^\]]*\]\(\s*(?:<>)?\s*\)/g) || []).length +
+      // An empty reference definition ([b]: <>) is the same dead link
+      // one indirection away; inline-only matching passed it.
+      (prose.match(/(?:^|\n)[ \t]{0,3}\[[^\]]+\]:[ \t]*(?:<>)?[ \t]*(?:\n|$)/g) || []).length;
+    // Raw HTML the preview sanitizer strips must not sail through the
+    // publish check into the portfolio: script/iframe/form/style tags,
+    // on* handlers, inline style overlays and script-scheme links.
+    // Browsers entity-decode hrefs before navigating, so
+    // &#106;avascript: / jav&#x09;ascript: are live script links even
+    // though the raw text never spells the scheme. Decode numeric and
+    // the whitespace/colon named entities before scanning.
+    var schemeDecoded = prose
+      .replace(/&#(\d+);?/g, function (_, n) { return String.fromCharCode(Math.min(+n, 0x10ffff)); })
+      .replace(/&#[xX]([0-9a-fA-F]+);?/g, function (_, h) { return String.fromCharCode(Math.min(parseInt(h, 16), 0x10ffff)); })
+      .replace(/&(Tab|NewLine|colon);/gi, function (_, name) {
+        return name.toLowerCase() === 'colon' ? ':' : name.toLowerCase() === 'tab' ? '\t' : '\n';
+      });
+    var schemeScan = schemeDecoded.replace(/[\t\r\n]/g, '');
+    // Reference definitions need their line boundaries (schemeScan joins
+    // lines, so "[x][a][a]: javascript:" has no space before the def).
+    var schemeScanLines = schemeDecoded.replace(/[\t\r]/g, '').replace(/\n+/g, ' ');
+    var unsafeRaw = /<\s*(script|iframe|object|embed|form|style|link|meta|base)\b/i.test(prose) ||
+      /<[^>]+\son[a-z]+\s*=/i.test(prose) ||
+      /<[^>]+\sstyle\s*=/i.test(prose) ||
+      /\]\([\s\x00-\x1f\x7f]*<?[\s\x00-\x1f\x7f]*(?:(?:javascript|vbscript)\s*:|data\s*:\s*(?:text\/html|image\/svg\+xml)\s*[;:,])/i.test(schemeScan) ||
+      // Reference definitions ([a]: javascript:...) and autolinks
+      // (<javascript:...>) are live links too; neither spells ]( or href=.
+      /(?:^|\s)\[[^\]]+\]:[\s\x00-\x1f\x7f]*<?[\s\x00-\x1f\x7f]*(?:(?:javascript|vbscript)\s*:|data\s*:\s*(?:text\/html|image\/svg\+xml)\s*[;:,])/i.test(schemeScanLines) ||
+      /<\s*(?:(?:javascript|vbscript)\s*:|data\s*:\s*(?:text\/html|image\/svg\+xml)\s*[;:,])/i.test(schemeScan) ||
+      /<[^>]+\s(?:href|src|action|xlink:href|formaction)\s*=\s*["']?\s*(?:(?:javascript|vbscript)\s*:|data\s*:\s*(?:text\/html|image\/svg\+xml)\s*[;:,])/i.test(schemeScan);
+    imagesNoAlt += (prose.match(/<img\b(?![^>]*\balt\s*=\s*["'][^"']+["'])[^>]*>/gi) || []).length;
     var checks = [
       { id: 'title', ok: !!fm.title, label: 'Title set', hint: 'Add frontmatter title or an H1.' },
-      { id: 'slug', ok: /^[a-z0-9]+(-[a-z0-9]+)*$/.test(fm.slug || ''), label: 'Slug is URL-safe', hint: 'Use lowercase words separated by hyphens.' },
+      { id: 'slug', ok: /^[\p{L}\p{N}\p{M}]+(-[\p{L}\p{N}\p{M}]+)*$/u.test(fm.slug || ''), label: 'Slug is URL-safe', hint: 'Use lowercase words separated by hyphens.' },
       { id: 'excerpt', ok: (fm.excerpt || '').length >= 40, label: 'Excerpt is descriptive (40+ chars)', hint: 'Write a one-line summary for cards and search.' },
       { id: 'tags', ok: Array.isArray(fm.tags) && fm.tags.length > 0, label: 'At least one tag', hint: 'Add tags in frontmatter, e.g. tags: [java, spring].' },
-      { id: 'cover', ok: !!fm.cover, label: 'Cover image set', hint: 'Optional but recommended for portfolio cards.' },
+      { id: 'cover', ok: !!safeImageUrl(fm.cover || ''), label: 'Cover image set', hint: fm.cover ? 'Cover must be an https or site-relative image URL.' : 'Optional but recommended for portfolio cards.' },
       { id: 'headings', ok: headings.length > 0, label: 'Has headings for outline/TOC', hint: 'Add ## section headings.' },
-      { id: 'unknown', ok: unknown.length === 0, label: 'No unknown MDX components', hint: unknown.length ? 'Unknown: ' + unknown.join(', ') + ' (kept out of .md export).' : '' },
+      { id: 'unknown', ok: unknown.length === 0, label: 'No unknown MDX components', hint: unknown.length ? 'Unknown: ' + unknown.slice(0, 10).join(', ') + (unknown.length > 10 ? ' +' + (unknown.length - 10) + ' more' : '') + ' (kept out of .md export).' : '' },
       { id: 'alt', ok: imagesNoAlt === 0, label: 'All images have alt text', hint: imagesNoAlt + ' image(s) missing alt text.' },
-      { id: 'links', ok: emptyLinks === 0, label: 'No empty links', hint: emptyLinks + ' link(s) with an empty URL.' }
+      { id: 'links', ok: emptyLinks === 0, label: 'No empty links', hint: emptyLinks + ' link(s) with an empty URL.' },
+      { id: 'mdx', ok: mdxProblems.length === 0, label: 'MDX components are valid', hint: mdxProblems.length ? 'Fix: ' + mdxProblems.join(', ') + '.' : '' },
+      { id: 'safe', ok: !unsafeRaw, label: 'No unsafe raw HTML or script links', hint: unsafeRaw ? 'Remove script/iframe/form/style tags, on* handlers, inline styles and javascript:/data:text/html/data:image/svg+xml links.' : '' }
     ];
     var passed = checks.filter(function (c) { return c.ok; }).length;
     return {
@@ -570,7 +1054,9 @@
      Recursive descent; never eval(). Returns null on invalid input. */
   function evaluateExpression(input) {
     var text = String(input || '').replace(/\s+/g, '');
-    if (!text || !/^[0-9.+\-*/%()]+$/.test(text)) return null;
+    // Cap length/nesting: '((((…' x100k recursed until the click handler
+    // threw a stack overflow instead of showing Error.
+    if (!text || text.length > 200 || !/^[0-9.+\-*/%()]+$/.test(text)) return null;
     var pos = 0;
     function peek() { return text.charAt(pos); }
     function parseExpr() {
@@ -593,7 +1079,14 @@
       }
       return value;
     }
+    var depth = 0;
     function parseFactor() {
+      if (++depth > 50) { depth--; return null; }
+      try {
+        return parseFactorInner();
+      } finally { depth--; }
+    }
+    function parseFactorInner() {
       if (peek() === '-') { pos++; var neg = parseFactor(); return neg === null ? null : -neg; }
       if (peek() === '+') { pos++; return parseFactor(); }
       if (peek() === '(') {
@@ -617,7 +1110,7 @@
   var PALETTE_SETTINGS_KEY = 'inkforge.palette.hidden';
   function visibleComponents(hidden) {
     var set = {};
-    (hidden || []).forEach(function (name) { set[name] = true; });
+    (Array.isArray(hidden) ? hidden : []).forEach(function (name) { set[name] = true; });
     return COMPONENTS.filter(function (c) { return !set[c.name]; });
   }
   function loadHiddenComponents() {
@@ -636,7 +1129,10 @@
   function encodeHandoff(text) {
     var bytes = new TextEncoder().encode(String(text || ''));
     var binary = '';
-    bytes.forEach(function (b) { binary += String.fromCharCode(b); });
+    // Chunked: per-byte string concat is quadratic on a large document.
+    for (var i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
     return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
   function decodeHandoff(value) {
@@ -646,7 +1142,7 @@
       var binary = atob(base64);
       var bytes = new Uint8Array(binary.length);
       for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      return new TextDecoder().decode(bytes);
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes); // invalid UTF-8 is not a document
     } catch (e) { return null; }
   }
 
@@ -662,6 +1158,7 @@
   function openOverlay(title, subtitle, buildBody) {
     closeOverlay();
     var previousFocus = document.activeElement;
+    var previousOverflow = document.body.style.overflow;
     var backdrop = el('div', 'inkforge-backdrop');
     backdrop.id = 'inkforge-overlay';
     var cardNode = el('div', 'inkforge-sheet');
@@ -683,11 +1180,32 @@
     cardNode.appendChild(body);
     backdrop.appendChild(cardNode);
     backdrop.addEventListener('click', function (event) { if (event.target === backdrop) closeOverlay(); });
-    backdrop.addEventListener('keydown', function (event) { if (event.key === 'Escape') closeOverlay(); });
+    // aria-modal must be real: trap Tab inside, Escape works even if
+    // focus escaped, and the editor behind cannot scroll on phones.
+    backdrop._onKeydown = function (event) {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeOverlay(); return; }
+      if (event.key !== 'Tab') return;
+      var focusable = cardNode.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select, textarea, summary, [tabindex]:not([tabindex="-1"])');
+      var visible = Array.prototype.filter.call(focusable, function (node) { return node.offsetParent !== null || node === document.activeElement; });
+      if (!visible.length) { event.preventDefault(); return; }
+      var firstNode = visible[0];
+      var lastNode = visible[visible.length - 1];
+      if (event.shiftKey && (document.activeElement === firstNode || !cardNode.contains(document.activeElement))) {
+        event.preventDefault(); lastNode.focus();
+      } else if (!event.shiftKey && (document.activeElement === lastNode || !cardNode.contains(document.activeElement))) {
+        event.preventDefault(); firstNode.focus();
+      }
+    };
+    document.addEventListener('keydown', backdrop._onKeydown, true);
+    document.body.style.overflow = 'hidden';
     document.body.appendChild(backdrop);
-    var first = cardNode.querySelector('button:not([disabled])');
+    // Focus the first body control, not Close: keyboard/SR users landed
+    // on the exit instead of the action they opened the sheet for.
+    var first = body.querySelector('button:not([disabled]), a[href], input:not([disabled]), summary') ||
+      cardNode.querySelector('button:not([disabled])');
     if (first) first.focus();
     backdrop._returnFocus = previousFocus;
+    backdrop._previousOverflow = previousOverflow;
     return backdrop;
   }
 
@@ -695,27 +1213,39 @@
     var existing = document.getElementById('inkforge-overlay');
     if (!existing) return;
     var target = existing._returnFocus;
+    if (existing._onKeydown) document.removeEventListener('keydown', existing._onKeydown, true);
+    document.body.style.overflow = existing._previousOverflow || '';
     existing.parentNode.removeChild(existing);
-    if (target && target.focus) target.focus();
+    if (target && target.focus && document.contains(target)) target.focus();
   }
 
   function openInsertMenu(onInsert) {
     openOverlay('Insert MDX component', 'Allowlisted components only — preview renders them as safe cards, never as code.', function (body, close) {
       var grid = el('div', 'inkforge-insert-grid');
-      visibleComponents(loadHiddenComponents()).forEach(function (component) {
-        var btn = el('button', 'inkforge-insert-item');
-        btn.type = 'button';
-        btn.appendChild(el('span', 'inkforge-insert-item__icon', component.icon));
-        var text = el('span', 'inkforge-insert-item__text');
-        text.appendChild(el('strong', null, component.label));
-        text.appendChild(el('span', null, component.description));
-        btn.appendChild(text);
-        btn.addEventListener('click', function () {
-          close();
-          if (onInsert) onInsert(component.snippet, component);
+      function renderGrid() {
+        grid.textContent = '';
+        var visible = visibleComponents(loadHiddenComponents());
+        if (!visible.length) {
+          grid.appendChild(el('p', 'inkforge-insert-empty',
+            'All components are hidden. Show some below to insert again.'));
+          return;
+        }
+        visible.forEach(function (component) {
+          var btn = el('button', 'inkforge-insert-item');
+          btn.type = 'button';
+          btn.appendChild(el('span', 'inkforge-insert-item__icon', component.icon));
+          var text = el('span', 'inkforge-insert-item__text');
+          text.appendChild(el('strong', null, component.label));
+          text.appendChild(el('span', null, component.description));
+          btn.appendChild(text);
+          btn.addEventListener('click', function () {
+            close();
+            if (onInsert) onInsert(component.snippet, component);
+          });
+          grid.appendChild(btn);
         });
-        grid.appendChild(btn);
-      });
+      }
+      renderGrid();
       body.appendChild(grid);
       var customise = el('details', 'inkforge-customise');
       customise.appendChild(el('summary', null, 'Customise palette (hide/show components)'));
@@ -731,13 +1261,22 @@
           if (box.checked) current = current.filter(function (n) { return n !== component.name; });
           else if (current.indexOf(component.name) === -1) current.push(component.name);
           saveHiddenComponents(current);
+          renderGrid(); // hide/show applies immediately, no reopen needed
         });
         label.appendChild(box);
         label.appendChild(el('span', null, component.icon + ' ' + component.label));
         toggles.appendChild(label);
       });
       customise.appendChild(toggles);
-      customise.appendChild(el('p', 'inkforge-customise__note', 'Reopen Insert to apply. Saved on this device only.'));
+      var showAll = el('button', 'inkforge-btn inkforge-btn--ghost', 'Show all components');
+      showAll.type = 'button';
+      showAll.addEventListener('click', function () {
+        saveHiddenComponents([]);
+        toggles.querySelectorAll('input[type="checkbox"]').forEach(function (box) { box.checked = true; });
+        renderGrid();
+      });
+      customise.appendChild(showAll);
+      customise.appendChild(el('p', 'inkforge-customise__note', 'Applies immediately. Saved on this device only.'));
       body.appendChild(customise);
     });
   }
@@ -756,18 +1295,26 @@
 
   function copyText(text, done) {
     function fallback() {
+      var previousFocus = document.activeElement;
       var area = document.createElement('textarea');
       area.value = text;
       area.style.position = 'fixed';
       area.style.opacity = '0';
+      area.style.fontSize = '16px'; // smaller triggers iOS focus zoom
+      area.setAttribute('aria-hidden', 'true');
+      area.readOnly = true;
       document.body.appendChild(area);
       area.select();
-      try { document.execCommand('copy'); } catch (e) { /* clipboard unavailable */ }
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
       area.parentNode.removeChild(area);
-      if (done) done();
+      // select() stole focus into the helper: give it back or the
+      // export sheet loses keyboard/SR place after a fallback copy.
+      if (previousFocus && previousFocus.focus && document.contains(previousFocus)) previousFocus.focus();
+      if (done) done(ok);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { if (done) done(); }, fallback);
+      navigator.clipboard.writeText(text).then(function () { if (done) done(true); }, fallback);
     } else fallback();
   }
 
@@ -785,14 +1332,19 @@
       }
       action('⇩ ' + result.fileNameMdx, function () { download(result.fileNameMdx, result.mdx, 'text/markdown;charset=utf-8'); toast('Downloaded ' + result.fileNameMdx + '.', 'success'); }, true);
       action('⇩ ' + result.fileNameMd, function () { download(result.fileNameMd, result.markdown, 'text/markdown;charset=utf-8'); toast('Downloaded ' + result.fileNameMd + ' (Markdown-safe).', 'success'); });
-      action('⧉ Copy frontmatter JSON', function () { copyText(result.frontmatterJson, function () { toast('Frontmatter JSON copied.', 'success'); }); });
-      action('⧉ Copy .mdx', function () { copyText(result.mdx, function () { toast('MDX copied.', 'success'); }); });
-      action('⧉ Copy .md', function () { copyText(result.markdown, function () { toast('Markdown copied.', 'success'); }); });
+      action('⧉ Copy frontmatter JSON', function () { copyText(result.frontmatterJson, function (ok) { toast(ok ? 'Frontmatter JSON copied.' : 'Copy failed — select the preview text below instead.', ok ? 'success' : 'error'); }); });
+      action('⧉ Copy .mdx', function () { copyText(result.mdx, function (ok) { toast(ok ? 'MDX copied.' : 'Copy failed — select the preview text below instead.', ok ? 'success' : 'error'); }); });
+      action('⧉ Copy .md', function () { copyText(result.markdown, function (ok) { toast(ok ? 'Markdown copied.' : 'Copy failed — select the preview text below instead.', ok ? 'success' : 'error'); }); });
       action('⧉ Copy hand-off link', function () {
-        var link = location.origin + location.pathname + '#import=' + encodeHandoff(options.source || '');
-        copyText(link, function () { toast('Hand-off link copied (' + link.length + ' chars). Opens this document in InkForge.', 'success'); });
+        var payload = encodeHandoff(options.source || '');
+        if (payload.length > 750000) {
+          toast('Document is too large for a hand-off link — download the .mdx instead.', 'error');
+          return;
+        }
+        var link = location.href.split('#')[0].split('?')[0] + '#import=' + payload; // never carry ?code=/?error= OAuth params into a shared link
+        copyText(link, function (ok) { toast(ok ? 'Hand-off link copied (' + link.length + ' chars). Opens this document in InkForge.' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); });
       });
-      action('⧉ Copy embeds list', function () { copyText(result.embedsJson, function () { toast('Embeds list copied (' + result.embeds.length + ').', 'success'); }); });
+      action('⧉ Copy embeds list', function () { copyText(result.embedsJson, function (ok) { toast(ok ? 'Embeds list copied (' + result.embeds.length + ').' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
       body.appendChild(actions);
 
       var links = el('nav', 'inkforge-applinks');
@@ -848,6 +1400,7 @@
       var btn = el('button', 'inkforge-dock__btn' + (item.id === 'edit' ? ' is-active' : ''));
       btn.type = 'button';
       btn.dataset.action = item.id;
+      if (item.id === 'edit' || item.id === 'preview') btn.setAttribute('aria-pressed', item.id === 'edit' ? 'true' : 'false');
       btn.appendChild(el('span', 'inkforge-dock__icon', item.icon));
       btn.appendChild(el('span', 'inkforge-dock__label', item.label));
       btn.addEventListener('click', function () {
@@ -855,6 +1408,9 @@
           document.body.classList.toggle('inkforge-show-preview', item.id === 'preview');
           dock.querySelectorAll('.inkforge-dock__btn').forEach(function (b) {
             b.classList.toggle('is-active', b.dataset.action === item.id);
+            if (b.dataset.action === 'edit' || b.dataset.action === 'preview') {
+              b.setAttribute('aria-pressed', b.dataset.action === item.id ? 'true' : 'false');
+            }
           });
           return;
         }
@@ -882,21 +1438,40 @@
         display.textContent = result === null ? 'Error' : String(result);
       } else display.textContent = (current + pressed).slice(0, 40);
     });
-    if (location.hash.indexOf('#import=') === 0) {
-      var imported = decodeHandoff(location.hash.slice('#import='.length));
-      if (imported != null) {
-        var attempts = 0;
-        var timer = setInterval(function () {
-          attempts++;
-          var actions = global.InkForgeActions || {};
-          if (actions.load) {
-            clearInterval(timer);
-            actions.load(imported, 'handoff.mdx');
-            history.replaceState(null, '', location.pathname + location.search);
-          } else if (attempts > 40) clearInterval(timer);
-        }, 250);
+    var importHandledFor = null;
+    function handleImportHash() {
+      if (location.hash.indexOf('#import=') !== 0) return;
+      var payload = location.hash.slice('#import='.length);
+      if (payload === importHandledFor) return;
+      importHandledFor = payload;
+      // A hand-off link is a document, not a database: cap it so a huge
+      // or crafted hash cannot freeze the phone or blow local storage.
+      var imported = payload && payload.length <= 750000 ? decodeHandoff(payload) : null;
+      if (imported == null) {
+        history.replaceState(null, '', location.pathname + location.search);
+        importHandledFor = null; // pasting the same link again must retry, not sit in the URL
+        return;
       }
+      var attempts = 0;
+      var timer = setInterval(function () {
+        attempts++;
+        var actions = global.InkForgeActions || {};
+        if (actions.load) {
+          clearInterval(timer);
+          try { actions.load(imported, 'handoff.mdx'); }
+          finally { history.replaceState(null, '', location.pathname + location.search); importHandledFor = null; }
+        } else if (attempts > 40) {
+          // Never leave the document sitting in the URL (history/share
+          // leak) just because the editor never became ready.
+          clearInterval(timer);
+          history.replaceState(null, '', location.pathname + location.search);
+          importHandledFor = null;
+        }
+      }, 250);
     }
+    handleImportHash();
+    // Pasting a hand-off link into an already-open tab must work too.
+    window.addEventListener('hashchange', handleImportHash);
   }
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initDock);

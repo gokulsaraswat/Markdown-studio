@@ -925,3 +925,173 @@ body {
   .workspace-grid { gap: 0; }
   .pane { min-height: 0; }
 }
+
+/* ---- v2.1 phone polish: content never overflows, chrome stays quiet ---- */
+* { -webkit-tap-highlight-color: transparent; }
+html, body { overscroll-behavior-y: none; }
+.markdown-body { overflow-wrap: break-word; }
+.markdown-body img, .markdown-body video, .markdown-body iframe { max-width: 100%; }
+.markdown-body pre { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.markdown-body table {
+  display: block; width: max-content; max-width: 100%;
+  overflow-x: auto; -webkit-overflow-scrolling: touch;
+}
+.mds-auth-avatar { width: 40px; height: 40px; border: 0; box-shadow: none; }
+.mds-auth-avatar:hover, .mds-auth-provider:hover { transform: none; box-shadow: none; }
+.mds-auth-provider { border: 0; background: var(--pane-muted); border-radius: 999px; }
+.mds-auth-close { width: 40px; height: 40px; }
+@media (pointer: coarse) {
+  .selection-toolbar__btn, .utility-tab, .mds-auth-avatar, .mds-auth-close {
+    min-width: 44px; min-height: 44px;
+  }
+}
+@media (max-width: 760px) {
+  .status-cluster--hints { display: none; } /* keyboard hints are noise on a phone */
+  .app-statusbar { padding-left: calc(12px + env(safe-area-inset-left)); padding-right: calc(12px + env(safe-area-inset-right)); }
+  .markdown-body pre { padding: 14px; font-size: 0.86rem; }
+  .markdown-body h1 { font-size: 1.8rem; }
+  .mds-auth-backdrop { align-items: flex-end; padding: 0; }
+  .mds-auth-dialog { width: 100%; border-radius: 24px 24px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .inkforge-dock__btn { min-height: 44px; }
+  .inkforge-dock__label { display: none; }
+  .app-statusbar { display: none; }
+}
+
+/* ---- v2.2 MDX/settings polish: live palette, calm cards, phone-safe ---- */
+.inkforge-insert-empty {
+  grid-column: 1 / -1; margin: 0; padding: 28px 12px; text-align: center;
+  color: var(--text-muted); font-size: 0.92rem;
+}
+.inkforge-customise .inkforge-btn { margin-top: 10px; }
+.inkforge-insert-item:focus-visible, .inkforge-btn:focus-visible,
+.inkforge-dock__btn:focus-visible, .mdx-calc__key:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.markdown-body .mdx-card__body, .markdown-body .mdx-placeholder { overflow-wrap: anywhere; }
+.markdown-body .mdx-card__img { height: auto; }
+.markdown-body .mdx-chart__label { overflow-wrap: anywhere; }
+.markdown-body .mdx-quiz__options { padding-left: 1.4rem; }
+.mdx-calc__key, .inkforge-insert-item, .inkforge-dock__btn { touch-action: manipulation; }
+@media (max-width: 480px) {
+  .markdown-body .mdx-chart__row { grid-template-columns: minmax(48px, 34%) 1fr auto; gap: 0.45rem; }
+  .markdown-body .mdx-card, .markdown-body .mdx-placeholder { padding: 0.65rem 0.75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inkforge-sheet { animation: none !important; }
+}
+
+/* ---- v2.3: negative chart bars, 44px MDX touch targets ---- */
+.markdown-body .mdx-chart__bar--neg { background: linear-gradient(90deg, #b45309, #d97706); }
+@media (pointer: coarse) {
+  .markdown-body .mdx-card__link {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px;
+  }
+  .markdown-body .mdx-accordion summary,
+  .markdown-body .mdx-quiz__answer summary {
+    display: flex; align-items: center; min-height: 44px; cursor: pointer;
+  }
+}
+
+/* ---- v2.4 settings/design repair (2026-12-31) ----
+   Settings that existed but the v2 layer silently overrode, plus
+   contrast/print/forced-colors. Flat, hairline, glass-nav only. */
+/* Editor font-size setting was dead: v2 fixed 15px over app.css var(). */
+.editor-textarea { font-size: var(--editor-font-size, 15px); }
+@media (max-width: 760px) {
+  /* 16px floor = no iOS focus zoom; larger user sizes still honoured. */
+  .editor-textarea { font-size: max(16px, var(--editor-font-size, 16px)); }
+}
+/* Preview themes were dead: .preview-sheet{background:none} (later,
+   equal specificity) beat .preview-theme--*, and descendant colour
+   rules never matched the sheet itself — midnight headings were
+   near-white on the light canvas. Solid tints, no card/shadow. */
+.preview-sheet.preview-theme--paper { background: #ffffff; color: #21312a; }
+.preview-sheet.preview-theme--midnight { background: #0a141f; color: #cbd5e1; }
+.preview-sheet.preview-theme--terminal {
+  background: #06181d; color: #d1fae5;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.preview-sheet.preview-theme--paper .markdown-body,
+.preview-sheet.preview-theme--midnight .markdown-body,
+.preview-sheet.preview-theme--terminal .markdown-body { color: inherit; }
+.preview-sheet.preview-theme--midnight h1, .preview-sheet.preview-theme--midnight h2,
+.preview-sheet.preview-theme--midnight h3, .preview-sheet.preview-theme--terminal h1,
+.preview-sheet.preview-theme--terminal h2, .preview-sheet.preview-theme--terminal h3 { color: #f8fafc; }
+.preview-sheet.preview-theme--paper h1, .preview-sheet.preview-theme--paper h2,
+.preview-sheet.preview-theme--paper h3 { color: #10231a; }
+.preview-sheet.is-print-layout { max-width: 52rem; box-shadow: none; }
+/* Zen actually hides secondary chrome (was: padding tweaks only,
+   toolbar class had been renamed). Topbar stays as the exit path. */
+.app-shell.is-zen .toolbar-shell, .app-shell.is-zen .app-statusbar,
+.app-shell.is-zen .inkforge-dock { display: none !important; }
+@media (max-width: 760px) {
+  .app-shell.is-zen .workspace-wrap { padding-bottom: env(safe-area-inset-bottom); }
+}
+/* Focus mode: dim only — no scale/shadow box around the active pane. */
+.app-shell.is-focus-mode .pane.is-dimmed-pane { opacity: 0.55; transform: none; filter: none; }
+.app-shell.is-focus-mode .pane.is-active-pane,
+.dark .app-shell.is-focus-mode .pane.is-active-pane {
+  transform: none; box-shadow: none; border-color: var(--border-soft);
+}
+/* Primary contrast: white on dark accent #34d399 was 1.82:1, on light
+   #059669 3.58:1. Light uses accent-strong; dark uses dark text. */
+:root { --on-accent: #ffffff; --accent-fill: #047857; --text-muted: #5c7565; }
+.dark { --on-accent: #04120c; --accent-fill: #34d399; }
+.app-btn--primary, .dark .app-btn--primary, .inkforge-btn--primary,
+.settings-toggle.is-active, .brand-logo {
+  background: var(--accent-fill); color: var(--on-accent);
+}
+@media (max-width: 760px) {
+  .inkforge-dock__btn.is-active { background: var(--accent-fill); color: var(--on-accent); }
+}
+/* Keyboard focus in the editor: quiet hairline on the pane edge. */
+.pane--editor:focus-within { box-shadow: inset 2px 0 0 var(--accent); }
+@media (prefers-reduced-transparency: reduce) {
+  .app-topbar, .toolbar-shell, .app-statusbar, .inkforge-dock, .inkforge-sheet,
+  .modal-card, .command-palette, .utility-sidebar, .app-toast {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    background: var(--frame-bg);
+  }
+}
+@media (prefers-contrast: more) {
+  :root { --border-soft: rgba(20, 60, 40, 0.35); --border-strong: rgba(20, 60, 40, 0.55); --text-muted: #3d5547; }
+  .dark { --border-soft: rgba(148, 220, 184, 0.4); --border-strong: rgba(148, 220, 184, 0.6); --text-muted: #a8c8b4; }
+}
+@media (forced-colors: active) {
+  .app-btn--primary, .inkforge-dock__btn.is-active, .settings-toggle.is-active {
+    forced-color-adjust: none; background: Highlight; color: HighlightText;
+  }
+  .pane, .modal-card, .inkforge-sheet, .utility-sidebar { border: 1px solid CanvasText; }
+  .markdown-body .mdx-chart__bar { forced-color-adjust: none; background: Highlight; }
+}
+/* Print = the document only (was: editor + 100dvh frame clipped it). */
+@media print {
+  .app-topbar, .toolbar-shell, .app-statusbar, .inkforge-dock,
+  .pane--editor, .drag-divider, .utility-sidebar-layer, .toast-wrap,
+  .modal-backdrop, .command-backdrop, .inkforge-backdrop { display: none !important; }
+  html, body { overflow: visible !important; background: #ffffff; }
+  .app-frame, .workspace-wrap, .workspace-grid, .pane--preview {
+    height: auto !important; min-height: 0 !important; display: block !important;
+  }
+  .preview-scroller { overflow: visible !important; }
+  .preview-sheet { max-width: none; padding: 0; background: #ffffff !important; color: #111111 !important; }
+  .markdown-body { color: #111111; }
+  .markdown-body a { color: #111111; }
+  /* Midnight/terminal heading colour (#f8fafc) out-specified the print
+     body colour: near-white headings on white paper. */
+  .preview-sheet .markdown-body h1, .preview-sheet .markdown-body h2,
+  .preview-sheet .markdown-body h3, .preview-sheet .markdown-body h4 { color: #111111 !important; }
+  .markdown-body pre { background: #f6f6f6 !important; color: #111111 !important; }
+  .mds-auth-backdrop, .mds-auth-menu, .mds-auth-notice, .mds-auth-slot { display: none !important; }
+}
+
+/* v3.5 phone de-box: selection/utility controls were 40px touch
+   targets; coarse pointers get the full 44px, hairline not boxes. */
+@media (pointer: coarse) {
+  .selection-toolbar button, .utility-tab { min-height: 44px; min-width: 44px; }
+}
+@media (max-width: 640px) {
+  .markdown-body .mdx-card { border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; }
+}

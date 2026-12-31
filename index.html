@@ -16,16 +16,30 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="InkForge" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta property="og:title" content="InkForge — MDX Atelier" />
+    <meta property="og:description" content="Local-first Markdown + MDX workspace with safe component cards, live preview and Export for Portfolio." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://gokulsaraswat.github.io/Markdown-studio/" />
+    <link rel="canonical" href="https://gokulsaraswat.github.io/Markdown-studio/" />
+    <meta name="twitter:title" content="InkForge — MDX Atelier" />
+    <meta name="twitter:description" content="Local-first Markdown + MDX workspace with safe component cards, live preview and Export for Portfolio." />
+    <meta property="og:image" content="https://gokulsaraswat.github.io/Markdown-studio/assets/icon-512.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:image" content="https://gokulsaraswat.github.io/Markdown-studio/assets/icon-512.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
     <script>
       (function () {
         try {
           var saved = JSON.parse(localStorage.getItem('markdown-studio-local:v1') || '{}');
-          var theme = saved.designV2 ? (saved.theme || 'dark') : 'dark';
+          if (!saved || typeof saved !== 'object') saved = {};
+          var theme = saved.designV2 && (saved.theme === 'light' || saved.theme === 'dark') ? saved.theme : 'dark';
           if (theme === 'dark') {
             document.documentElement.classList.add('dark');
           }
+          document.documentElement.style.colorScheme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#071a12' : '#f4f7f4');
         } catch (error) {
           console.warn('Unable to initialize saved theme.', error);
         }
@@ -34,21 +48,70 @@
     <link rel="stylesheet" href="styles/tailwind.generated.css" />
     <link rel="stylesheet" href="styles/app.css" />
     <link id="hljs-theme" rel="stylesheet" href="styles/highlight-light.css" />
+    <script>
+      // Default theme is dark; without this the light code theme paints
+      // first and swaps after app.js runs (visible flash on code blocks).
+      if (document.documentElement.classList.contains('dark')) {
+        document.getElementById('hljs-theme').href = 'styles/highlight-dark.css';
+      }
+    </script>
     <link rel="stylesheet" href="styles/auth.css" />
     <link rel="stylesheet" href="styles/inkforge.css" />
   </head>
   <body class="antialiased">
-    <div id="app"></div>
+    <div id="app"><p id="inkforge-loading" role="status" style="font-family:system-ui,sans-serif;padding:24px">Loading InkForge…</p></div>
+    <noscript><p style="font-family:system-ui,sans-serif;padding:24px">InkForge needs JavaScript to run the editor. Your documents stay on this device; enable JavaScript and reload.</p></noscript>
+    <script>
+      // Honest failure instead of a forever-Loading shell if a vendor
+      // script or the app bundle fails (stale SW cache, blocked file).
+      setTimeout(function () {
+        var el = document.getElementById('inkforge-loading');
+        if (el) el.textContent = 'InkForge could not start. Check your connection, then reload — your local drafts are untouched.';
+      }, 8000);
+    </script>
 
-    <script src="vendor/react.production.min.js"></script>
-    <script src="vendor/react-dom.production.min.js"></script>
-    <script src="vendor/marked.js"></script>
-    <script src="vendor/purify.min.js"></script>
-    <script src="vendor/highlight.min.js"></script>
-    <script src="js/inkforge.js"></script>
-    <script src="js/app.js"></script>
-    <script src="vendor/supabase.js" defer></script>
-    <script src="js/supabase-config.js" defer></script>
-    <script src="js/auth.js" defer></script>
+    <script src="vendor/react.production.min.js" defer></script>
+    <script src="vendor/react-dom.production.min.js" defer></script>
+    <script src="vendor/marked.js" defer></script>
+    <script src="vendor/purify.min.js" defer></script>
+    <script src="vendor/highlight.min.js" defer></script>
+    <script src="js/inkforge.js" defer></script>
+    <script src="js/app.js" defer></script>
+    <script>
+      // Sign-in is optional (guests get the full editor), so the ~245KB
+      // Supabase+auth chain loads at idle instead of competing with first
+      // paint on phones. Returning from OAuth (?code=/?error=) or with a
+      // saved session it loads immediately, in order.
+      (function () {
+        var chain = ['vendor/supabase.js', 'js/supabase-config.js', 'js/auth.js'];
+        var started = false;
+        function load() {
+          if (started) return;
+          started = true;
+          chain.reduce(function (prev, src) {
+            return prev.then(function () {
+              return new Promise(function (resolve) {
+                var el = document.createElement('script');
+                el.src = src;
+                el.onload = resolve;
+                el.onerror = resolve; // auth.js absence = guest mode, never a broken editor
+                document.body.appendChild(el);
+              });
+            });
+          }, Promise.resolve());
+        }
+        var params = new URLSearchParams(window.location.search);
+        // Implicit-flow returns carry tokens/errors in the HASH: idle-
+        // loading auth left access_token sitting in the URL for seconds.
+        var hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        var returning = params.has('code') || params.has('error') || params.has('error_code') ||
+          ['access_token', 'refresh_token', 'id_token', 'error', 'error_code'].some(function (k) { return hashParams.has(k); });
+        var hasSession = false;
+        try { hasSession = !!localStorage.getItem('markdown-studio-auth'); } catch (e) { /* storage blocked: guest */ }
+        if (returning || hasSession) load();
+        else if ('requestIdleCallback' in window) requestIdleCallback(load, { timeout: 4000 });
+        else window.addEventListener('load', function () { setTimeout(load, 800); });
+      })();
+    </script>
   </body>
 </html>

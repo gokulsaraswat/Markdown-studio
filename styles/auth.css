@@ -104,3 +104,13 @@
 @media (prefers-reduced-motion: reduce) {
   .mds-auth-avatar, .mds-auth-provider, .mds-auth-dialog, .mds-auth-menu, .mds-auth-backdrop, .mds-auth-notice { transition: none; }
 }
+
+@media (pointer: coarse) {
+  /* 36/32/40px targets were under the 44px touch floor the rest of the app keeps. */
+  .mds-auth-avatar { width: 44px; height: 44px; }
+  .mds-auth-close { width: 44px; height: 44px; }
+  .mds-auth-menu button { min-height: 44px; }
+}
+@media (forced-colors: active) {
+  .mds-auth-dialog, .mds-auth-menu, .mds-auth-notice { border: 1px solid CanvasText; }
+}
