@@ -1250,3 +1250,10 @@ html, body { overscroll-behavior-y: none; }
   .pane-header__eyebrow { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .pane--editor, .pane--preview { animation: none; } }
+
+/* v5.3 final adaptive: tablet also gets Write|Preview (split stays
+   one tap away in Split segment); laptop split untouched. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .inkforge-pane-toggle { display: inline-flex; }
+  .app-shell.focus-editor .pane--preview { }
+}
