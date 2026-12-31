@@ -5569,7 +5569,11 @@
         });
       }).catch(function (error) {
         console.error(error);
-        self.showToast('Automatic disk sync failed.', 'error');
+        self.setState({ dirty: true });
+        var reason = error && error.name === 'NotAllowedError'
+          ? 'File permission was revoked — save manually to re-grant it.'
+          : 'Your edits are still in the editor and browser autosave; save manually to retry.';
+        self.showToast('Automatic disk sync failed. ' + reason, 'error');
       });
     }, 1000);
   };
@@ -10837,7 +10841,7 @@
       installLabel: patch9IsStandalone() ? 'Installed' : (app && app.state && app.state.installPromptReady ? 'Install ready' : 'Install when supported'),
       storageLabel: app && app.state && app.state.storagePersistent ? 'Persistent storage requested' : 'Best-effort browser storage',
       backupLabel: app && app.state && app.state.workspaceBackupAvailable ? 'Browser backup ready' : 'Backup not written yet',
-      cacheLabel: app && app.state && app.state.serviceWorkerReady ? 'Offline cache ready' : 'Offline cache pending',
+      cacheLabel: app && app.state && app.state.serviceWorkerReady ? 'Offline cache ready' : (('serviceWorker' in navigator && window.isSecureContext) ? 'Offline cache pending' : 'Offline cache unavailable in this browser'),
       networkLabel: navigator.onLine === false ? 'Offline' : 'Online',
       storageSummary: usage + ' used of ' + quota
     };
@@ -11157,7 +11161,7 @@
             description: 'The app can cache its shell for offline reuse. This helps the interface load again after the first online visit.',
             value: props.runtime.networkLabel,
             tone: props.online ? 'success' : 'warning',
-            meta: props.serviceWorkerReady ? 'Offline cache active' : 'Service worker still pending'
+            meta: props.serviceWorkerReady ? 'Offline cache active' : (('serviceWorker' in navigator && window.isSecureContext) ? 'Service worker still pending' : 'Needs https/localhost + service worker support')
           }),
           e(Patch9InfoRow, {
             key: 'storage',
@@ -11196,7 +11200,7 @@
             meta: props.installed ? 'Already running in installed mode' : 'Some browsers keep this as a normal tab'
           }),
           e('div', { key: 'installActions', className: 'settings-actions patch9-actions' }, [
-            e(ActionButton, { key: 'install', onClick: props.onInstall, label: props.installed ? 'Installed' : 'Install app', compact: true, primary: !props.installed, icon: '⬇', disabled: props.installed || !props.installSupported }),
+            e(ActionButton, { key: 'install', onClick: props.onInstall, label: props.installed ? 'Installed' : 'Install app', compact: true, primary: !props.installed, icon: '⬇', disabled: props.installed }),
             e(ActionButton, { key: 'persist', onClick: props.onRequestPersistentStorage, label: 'Request persistent storage', compact: true, icon: '◎', disabled: !props.canRequestStorage })
           ]),
           e('div', { key: 'deployment', className: 'patch9-note' }, 'Tip: deploy the whole folder as a static site. On browsers without native file system access, the app will automatically use upload and download actions instead of breaking save and open.')

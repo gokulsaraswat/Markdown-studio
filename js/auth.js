@@ -8,7 +8,27 @@
   'use strict';
 
   var cfg = window.MDS_SUPABASE_CONFIG;
-  if (!cfg || !cfg.url || !cfg.anonKey || !window.supabase || typeof window.supabase.createClient !== 'function') return;
+  if (!cfg || !cfg.url || !cfg.anonKey || !window.supabase || typeof window.supabase.createClient !== 'function') {
+    // Honest state instead of a silently missing button: the editor is
+    // fully usable as a guest; only sign-in is unavailable in this build.
+    var mountUnavailable = function () {
+      var host = document.querySelector('.app-topbar .topbar-actions');
+      if (!host || host.querySelector('.mds-auth-unavailable')) return;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'app-btn app-btn--secondary app-btn--compact mds-auth-unavailable';
+      btn.title = 'Sign-in is not set up in this build. The editor and local saves work fully without an account.';
+      btn.innerHTML = '<span>Sign in unavailable</span>';
+      btn.addEventListener('click', function () {
+        btn.title = 'Sign-in is not set up in this build yet — keep writing; local saves are unaffected.';
+        btn.querySelector('span').textContent = 'Guest — local saves on';
+      });
+      host.appendChild(btn);
+    };
+    new MutationObserver(mountUnavailable).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
+    mountUnavailable();
+    return;
+  }
 
   var PROVIDERS = [
     { id: 'google', label: 'Google' },
@@ -24,7 +44,8 @@
     pending: 'Access pending approval',
     denied: 'Access not approved',
     none: 'No studio access yet',
-    unknown: 'Access status unavailable'
+    unknown: 'Access status unavailable',
+    notsetup: 'Access check not set up yet — editor works fully'
   };
 
   var client = window.supabase.createClient(cfg.url, cfg.anonKey, {
@@ -103,7 +124,10 @@
       state.access = status === 'pending' ? 'pending' : status === 'denied' ? 'denied' : 'none';
     } catch (error) {
       console.warn('[studio-auth] access check failed', error);
-      state.access = 'unknown';
+      // Pending Supabase migrations (request_access / user_roles) are a
+      // known setup state, not a user error: say so plainly.
+      var msg = String((error && (error.message || error.code)) || '');
+      state.access = /PGRST202|42P01|does not exist|schema cache|Could not find the function/i.test(msg) ? 'notsetup' : 'unknown';
     }
   }
 
@@ -314,7 +338,14 @@
     }
   });
 
-  client.auth.getSession().then(async function (result) {
+  // Never leave the sign-in slot blank forever if the session check hangs
+  // (offline / partitioned storage): fall back to guest after 6s; a late
+  // session still arrives via onAuthStateChange above.
+  var sessionTimeout = new Promise(function (resolve) {
+    setTimeout(function () { resolve({ data: { session: null }, timedOut: true }); }, 6000);
+  });
+  Promise.race([client.auth.getSession(), sessionTimeout]).then(async function (result) {
+    if (result.timedOut) notice('Sign-in check timed out — continuing as guest. Local work is unaffected.', 'error');
     var problem = cleanAuthParams();
     if (problem) notice('Sign-in did not finish: ' + problem, 'error');
     state.session = result.data && result.data.session;

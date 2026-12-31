@@ -3,6 +3,13 @@
 Master status of all repos: platform/docs/WORKLOG.md (see docs/PLATFORM-DOCS.md). Update this file after every step.
 
 ## Current state
+- 2026-12-31 error-hunt pass (SW v19): SW precache failure-tolerant (was all-or-nothing
+  cache.addAll, silent), navigate no longer caches error pages as offline shell, shell
+  assets stale-while-revalidate; auth: sign-in-unavailable honest state (was silently
+  missing), 6s session timeout -> guest (was blank slot forever), pending-migration
+  access state labelled not-set-up; disk-sync failure keeps dirty + reason; Install
+  button never dead-disabled (explains iOS/browser); offline-cache label honest when
+  SW unsupported. Tests 15/15.
 - 2026-12-31 DESIGN OVERHAUL v2 (SW v18): Ft "very dirty/ganda, boxy". Root cause: app.css sky-blue
   SaaS gradients + nested rounded cards (frame 30px > pane 22px > preview-sheet 18px > chips) +
   shadows everywhere + default accent preset 'sky'. Fix: overhaul layer at end of styles/inkforge.css —

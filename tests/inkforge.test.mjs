@@ -170,7 +170,7 @@ check('PWA shell: viewport-fit, install metas, manifest, safe-area, SW', () => {
   const css = readFileSync(new URL('../styles/inkforge.css', import.meta.url), 'utf8');
   for (const inset of ['top', 'right', 'bottom', 'left']) assert.match(css, new RegExp('safe-area-inset-' + inset));
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v18/);
+  assert.match(sw, /markdown-studio-shell-v19/);
   assert.match(sw, /manifest\.webmanifest/);
 });
 
@@ -189,4 +189,17 @@ check('design v2: dark soft-green default, flat canvas, no nested boxes', () => 
   assert.doesNotMatch(v2, /#0ea5e9|#4f46e5|radial-gradient/); // no sky/indigo dirt
 });
 
-console.log(`\n${passed}/14 InkForge checks passed`);
+check('error states are honest, not dead/silent', () => {
+  const sw2 = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(sw2, /cache\.addAll/); // one 404 must not kill precache
+  assert.match(sw2, /response\.ok/); // error pages never cached as shell
+  const auth = readFileSync(new URL('../js/auth.js', import.meta.url), 'utf8');
+  assert.match(auth, /Sign in unavailable/);
+  assert.match(auth, /notsetup/);
+  assert.match(auth, /6000/); // session-check timeout -> guest fallback
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  assert.match(app, /Automatic disk sync failed\. /);
+  assert.doesNotMatch(app, /disabled: props\.installed \|\| !props\.installSupported/);
+});
+
+console.log(`\n${passed}/15 InkForge checks passed`);

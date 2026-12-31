@@ -1,4 +1,4 @@
-const CACHE_NAME = 'markdown-studio-shell-v18';
+const CACHE_NAME = 'markdown-studio-shell-v19';
 const APP_SHELL = [
   './',
   'index.html',
@@ -30,7 +30,9 @@ const APP_SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
+      // One failed precache entry must not block the whole offline shell
+      // (addAll is all-or-nothing and used to fail silently).
+      .then((cache) => Promise.all(APP_SHELL.map((url) => cache.add(url).catch(() => undefined))))
       .then(() => self.skipWaiting())
       .catch(() => undefined)
   );
@@ -65,11 +67,14 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then(async (response) => {
-          const copy = response.clone();
-          try {
-            const cache = await caches.open(CACHE_NAME);
-            await cache.put('index.html', copy);
-          } catch (error) { /* offline shell refresh is best-effort */ }
+          // Never cache an error page as the offline shell.
+          if (response && response.ok) {
+            const copy = response.clone();
+            try {
+              const cache = await caches.open(CACHE_NAME);
+              await cache.put('index.html', copy);
+            } catch (error) { /* offline shell refresh is best-effort */ }
+          }
           return response;
         })
         .catch(() => caches.match('index.html').then((cached) => cached || caches.match('./')))
@@ -79,16 +84,20 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.match(request).then((cached) => {
-      if (cached) {
-        return cached;
-      }
-      return fetch(request).then((response) => {
+      const network = fetch(request).then((response) => {
         if (response && response.status === 200) {
           const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => undefined);
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => undefined));
         }
         return response;
-      }).catch(() => Response.error());
+      });
+      if (cached) {
+        // Serve instantly, refresh in background: shell fixes reach users
+        // on the next load instead of waiting for a cache-version bump.
+        event.waitUntil(network.catch(() => undefined));
+        return cached;
+      }
+      return network.catch(() => Response.error());
     })
   );
 });
