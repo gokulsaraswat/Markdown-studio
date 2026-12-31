@@ -1300,6 +1300,17 @@
       return '- ' + (e.kind === 'image' ? 'image: ' : '') + (e.label ? e.label + ' — ' : '') + e.url;
     }).join('\n');
   }
+  /* MD / MDX mode: .mdx name or allowlisted components present = MDX.
+     modeFileName swaps only the extension, never the document. */
+  function docMode(fileName, source) {
+    if (/\.mdx$/i.test(String(fileName || ''))) return 'mdx';
+    return componentInventory(source).length ? 'mdx' : 'md';
+  }
+  function modeFileName(fileName, mode) {
+    var name = String(fileName || 'untitled.md').slice(0, 255);
+    var base = name.replace(/\.(md|mdx|markdown|txt)$/i, '') || 'untitled';
+    return base + (mode === 'mdx' ? '.mdx' : '.md');
+  }
   function loadPaletteList(key) {
     try {
       var raw = global.localStorage && global.localStorage.getItem(key);
@@ -1826,6 +1837,8 @@
     formatComponentInventory: formatComponentInventory,
     linkInventory: linkInventory,
     formatLinkInventory: formatLinkInventory,
+    docMode: docMode,
+    modeFileName: modeFileName,
     encodeHandoff: encodeHandoff,
     decodeHandoff: decodeHandoff,
     slugify: slugify,

@@ -4595,9 +4595,25 @@
   };
 
   /* ===== InkForge: MDX insert menu + Export for Portfolio ===== */
+  MarkdownStudioApp.prototype.inkForgeMode = function () {
+    return window.InkForge ? window.InkForge.docMode(this.state.fileName, this.state.markdown) : 'md';
+  };
+  MarkdownStudioApp.prototype.requireMdxLogin = function () {
+    var auth = window.MarkdownStudioAuth;
+    if (auth && typeof auth.getUser === 'function' && auth.getUser()) return true;
+    this.showToast('MDX needs sign-in — MD writing stays free as guest.', 'error');
+    if (auth && typeof auth.openSignIn === 'function') auth.openSignIn();
+    return false;
+  };
+  MarkdownStudioApp.prototype.setDocMode = function (mode) {
+    if (mode === 'mdx' && !this.requireMdxLogin()) return;
+    if (window.InkForge) this.setState({ fileName: window.InkForge.modeFileName(this.state.fileName, mode) });
+    this.showToast(mode === 'mdx' ? 'MDX mode — components + Portfolio export on.' : 'MD mode — plain Markdown.', 'success');
+  };
   MarkdownStudioApp.prototype.openInkForgeInsert = function () {
     var self = this;
     if (!window.InkForge) { return; }
+    if (!this.requireMdxLogin()) return;
     window.InkForge.openInsertMenu(function (snippet) {
       var editor = self.editorRef;
       var start = editor && typeof editor.selectionStart === 'number' ? editor.selectionStart : self.state.markdown.length;
@@ -4613,6 +4629,7 @@
   MarkdownStudioApp.prototype.openInkForgePortfolio = function () {
     var self = this;
     if (!window.InkForge) { return; }
+    if (!this.requireMdxLogin()) return;
     window.InkForge.openPortfolioExport({
       source: this.state.markdown,
       fileName: this.state.fileName || 'untitled.md',
@@ -7457,6 +7474,10 @@
         e(ActionButton, { key: 'new', onClick: this.handleNewDocument, label: 'New', compact: true, icon: '＋', title: 'Create a new markdown document (Ctrl/Cmd + N)' }),
         e(ActionButton, { key: 'open', onClick: this.handleOpenFile, label: 'Open', compact: true, icon: '↥', title: 'Open a markdown file (Ctrl/Cmd + O)' }),
         e(ActionButton, { key: 'save', onClick: this.handleSaveFile, label: 'Save', compact: true, primary: true, icon: '💾', title: 'Save current document (Ctrl/Cmd + S)' }),
+        e('span', { key: 'docMode', className: 'inkforge-mode-toggle', role: 'group', 'aria-label': 'Document mode' }, [
+          e('button', { key: 'md', type: 'button', className: this.inkForgeMode() === 'md' ? 'is-on' : '', 'aria-pressed': this.inkForgeMode() === 'md', title: 'Plain Markdown (guest OK)', onClick: this.setDocMode.bind(this, 'md') }, 'MD'),
+          e('button', { key: 'mdx', type: 'button', className: this.inkForgeMode() === 'mdx' ? 'is-on' : '', 'aria-pressed': this.inkForgeMode() === 'mdx', title: 'MDX components + Portfolio sync (sign-in required)', onClick: this.setDocMode.bind(this, 'mdx') }, 'MDX')
+        ]),
         e(ActionButton, { key: 'insertMdx', onClick: this.openInkForgeInsert, label: 'Insert', compact: true, icon: '＋', title: 'Insert an allowlisted MDX component (Callout, YouTube, Chart, Quiz…)' }),
         e(ActionButton, { key: 'portfolio', onClick: this.openInkForgePortfolio, label: 'Portfolio', compact: true, icon: '⇪', title: 'Export for Portfolio (.md / .mdx + frontmatter + embeds)' }),
         e(ActionButton, { key: 'palette', onClick: this.openCommandPalette, label: 'Palette', compact: true, icon: '⌘', title: 'Open command palette (Ctrl/Cmd + P)' }),
