@@ -41,7 +41,8 @@
     { name: 'Steps', icon: '☰', label: 'Steps', description: 'Numbered step list, one per line', snippet: '<Steps title="How to">\nFirst step\nSecond step\n</Steps>' },
     { name: 'Badge', icon: '🏷', label: 'Badge', description: 'Label chip (e.g. difficulty)', snippet: '<Badge label="Intermediate" tone="tip" />' },
     { name: 'Progress', icon: '▰', label: 'Progress', description: 'Progress bar 0-100', snippet: '<Progress label="Course progress" value="40" />' },
-    { name: 'Timeline', icon: '⏳', label: 'Timeline', description: 'Dated milestones, one per line', snippet: '<Timeline title="Journey">\n2024 — Started\n2025 — Shipped v1\n</Timeline>' }
+    { name: 'Timeline', icon: '⏳', label: 'Timeline', description: 'Dated milestones, one per line', snippet: '<Timeline title="Journey">\n2024 — Started\n2025 — Shipped v1\n</Timeline>' },
+    { name: 'Tabs', icon: '🗂', label: 'Tabs', description: 'Tabbed panels, Label :: content per line', snippet: '<Tabs title="Install">\nmacOS :: brew install java\nLinux :: sudo apt install default-jdk\nWindows :: winget install Microsoft.OpenJDK.21\n</Tabs>' }
   ];
   var ALLOWED = {};
   COMPONENTS.forEach(function (c) { ALLOWED[c.name] = c; });
@@ -581,6 +582,19 @@
           '<div class="mdx-chart__row"><span class="mdx-chart__track" role="progressbar" aria-label="' + escapeHtml(capText(props.label || 'Progress', 200)) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + value + '"><span class="mdx-chart__bar mdx-w-' + pct5 + '"></span></span>' +
           '<span class="mdx-chart__value">' + value + '%</span></div>');
       }
+      case 'Tabs': {
+        var tabLines = children.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 12);
+        var panels = tabLines.map(function (line, idx) {
+          var at = line.indexOf('::');
+          var label = at >= 0 ? line.slice(0, at).trim() : 'Tab ' + (idx + 1);
+          var body = at >= 0 ? line.slice(at + 2).trim() : line;
+          return '<details class="mdx-accordion"' + (idx === 0 ? ' open' : '') + '><summary>' +
+            escapeHtml(capText(label || 'Tab ' + (idx + 1), 100)) + '</summary><p>' +
+            escapeHtml(capText(body, 1000)) + '</p></details>';
+        }).join('');
+        return card('Tabs', '🗂', props.title || 'Tabs',
+          panels || '<p class="mdx-card__muted">Add one tab per line: Label :: content</p>');
+      }
       default:
         return placeholder(name, '');
     }
@@ -667,6 +681,14 @@
         var v = Math.round(Math.max(0, Math.min(100, decimalValue(props.value) || 0)) * 10) / 10;
         return '**' + escapeMdInline(props.label || 'Progress') + ': ' + v + '%**';
       }
+      case 'Tabs':
+        return (props.title ? '**' + escapeMdInline(props.title) + '**\n\n' : '') + children.split(/\r?\n/)
+          .map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 12)
+          .map(function (l) {
+            var at = l.indexOf('::');
+            return at >= 0 ? '**' + escapeMdInline(l.slice(0, at).trim()) + ':** ' + escapeMdInline(l.slice(at + 2).trim())
+              : escapeMdInline(l);
+          }).join('\n\n');
       default:
         return '';
     }
@@ -965,7 +987,7 @@
         if (seg.props.tone && !/^(note|tip|important|warning|caution)$/i.test(String(seg.props.tone).trim())) mdxProblems.push('Badge tone');
         if (!String(seg.props.label || seg.children || '').trim()) mdxProblems.push('Badge label missing');
       }
-      if (['Callout', 'Mermaid', 'Table', 'Accordion', 'Steps', 'Timeline'].indexOf(seg.name) !== -1 &&
+      if (['Callout', 'Mermaid', 'Table', 'Accordion', 'Steps', 'Timeline', 'Tabs'].indexOf(seg.name) !== -1 &&
           !String(seg.children || '').trim()) mdxProblems.push(seg.name + ' body empty');
       // Platform caps: Steps/Timeline 100 entries, Mermaid 200 lines.
       // Preview shows 200 rows, so over-cap bodies looked fine here
@@ -973,6 +995,8 @@
       if ((seg.name === 'Steps' || seg.name === 'Timeline') &&
           String(seg.children || '').split(/\r?\n/).filter(function (l) { return l.trim(); }).length > 100)
         mdxProblems.push(seg.name + ' entries (at most 100)');
+      if (seg.name === 'Tabs' && String(seg.children || '').split(/\r?\n/).filter(function (l) { return l.trim(); }).length > 12)
+        mdxProblems.push('Tabs entries (at most 12)');
       if (seg.name === 'Mermaid' && String(seg.children || '').split(/\r?\n/).length > 200)
         mdxProblems.push('Mermaid source (at most 200 lines)');
     }
