@@ -170,7 +170,7 @@ check('PWA shell: viewport-fit, install metas, manifest, safe-area, SW', () => {
   const css = readFileSync(new URL('../styles/inkforge.css', import.meta.url), 'utf8');
   for (const inset of ['top', 'right', 'bottom', 'left']) assert.match(css, new RegExp('safe-area-inset-' + inset));
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v39/);
+  assert.match(sw, /markdown-studio-shell-v40/);
   assert.match(sw, /manifest\.webmanifest/);
 });
 
@@ -252,7 +252,7 @@ check('v2.3 lazy auth, MDX validity, comment/bare-image/title fixes', () => {
   assert.match(html, /params\.has\('code'\)/);
   assert.match(html, /property="og:title"/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v39/);
+  assert.match(sw, /markdown-studio-shell-v40/);
   assert.match(InkForge.transformMdx('<Image src="diagram.png" alt="D" />'), /mdx-card--image/);
   assert.equal(InkForge.transformMdx('<!-- <Callout>x</Callout> -->'), '<!-- <Callout>x</Callout> -->');
   assert.equal(InkForge.buildPortfolioExport('# **Bold** [Link](https://x.com) Title\n\npara', 'x.md').frontmatter.slug, 'bold-link-title');
@@ -350,7 +350,7 @@ check('v2.7 export CSS breakout, SW range/own-cache, size caps, backup validatio
   assert.match(app, /patch5NormalizeEditorFontSize\(state\.editorFontSize\)/);
   assert.match(app, /\['studio', 'paper', 'midnight', 'terminal'\]/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v39/);
+  assert.match(sw, /markdown-studio-shell-v40/);
   assert.match(sw, /headers\.has\('range'\)/);
   assert.doesNotMatch(sw, /caches\.match\(request\)/);
 });
@@ -389,7 +389,7 @@ check('v2.8 scanner/export/search/SW: fence-in-component, depth, escaping, unico
   const auth = readFileSync(new URL('../js/auth.js', import.meta.url), 'utf8');
   assert.match(auth, /parsedAvatar\.username/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v39/);
+  assert.match(sw, /markdown-studio-shell-v40/);
   assert.match(sw, /htmlForAsset/);
   assert.match(sw, /status: 404/);
 });
@@ -444,7 +444,7 @@ check('v3.0 class-redress/custom-css-url/proto-maps/frontmatter/hindi-slug/entit
   assert.match(auth, /lastRenderKey/); // token refresh must not drop focus
   assert.match(auth, /aria-expanded/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v39/);
+  assert.match(sw, /markdown-studio-shell-v40/);
   // Empty frontmatter is frontmatter, not body text.
   assert.equal(InkForge.parseFrontmatter('---\n---\n# Hi').hasFrontmatter, true);
   assert.equal(InkForge.parseFrontmatter('---\n---\n# Hi').body, '# Hi');
@@ -493,7 +493,7 @@ check('v3.1 slug/excerpt caps, embed id caps, publish-check gaps, anchor ids, SW
   const ink = readFileSync(new URL('../js/inkforge.js', import.meta.url), 'utf8');
   assert.match(ink, /previousFocus\.focus\(\)/); // fallback copy restores focus
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v39/);
+  assert.match(sw, /markdown-studio-shell-v40/);
   assert.doesNotMatch(sw, /cache\.add\(/); // precache validates content-type
 });
 
@@ -509,7 +509,7 @@ check('v3.2 auth/SW/stats guards', () => {
   assert.match(app, /\\p\{L\}\\p\{N\}\\p\{M\}_/); // Hindi words count whole
   assert.match(app, /isNaN\(date\.getTime\(\)\)/); // invalid stored dates not rendered raw
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v39/);
+  assert.match(sw, /markdown-studio-shell-v40/);
   assert.match(sw, /registration\.scope/); // shell path is exact scope, not any folder
   assert.doesNotMatch(sw, /pathname\.endsWith\('\/'\)/);
   assert.match(sw, /!url\.search/); // query variants cannot poison the asset cache
@@ -540,7 +540,7 @@ check('v3.3 publish/sanitizer/auth/SW guards', () => {
   assert.match(auth, /localhost\|local\|internal/); // private avatar hosts rejected
   assert.match(auth, /previousUserId/); // account switch reloads access
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v39/);
+  assert.match(sw, /markdown-studio-shell-v40/);
   assert.match(sw, /shell precache failed/); // failed shell keeps old SW/cache
   assert.match(sw, /Promise\.allSettled/); // activate claims despite delete failure
   assert.match(sw, /!response\.redirected/); // redirected responses never cached
@@ -557,7 +557,7 @@ check('v3.4 settings/snapshot/css/mermaid/parity/SW/print guards', () => {
   assert.match(app, /levelIndex/); // mermaid RL/BT sparse levels
   assert.match(app, /MAX_RECENT_SNAPSHOT_CHARS \? entry\.markdown : null/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v39/);
+  assert.match(sw, /markdown-studio-shell-v40/);
   assert.match(sw, /critical\.every/); // index-only precache must not activate
   const auth = readFileSync(new URL('../js/auth.js', import.meta.url), 'utf8');
   assert.match(auth, /withTimeout\(client\.auth\.getUserIdentities\(\), 8000\)/);
@@ -575,7 +575,7 @@ check('v3.4 settings/snapshot/css/mermaid/parity/SW/print guards', () => {
 
 check('v3.5 SW/auth-return/handoff/image-host/spotify-intl/dialog-race guards', () => {
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v39/);
+  assert.match(sw, /markdown-studio-shell-v40/);
   assert.match(sw, /response\.status >= 500/); // 5xx shell falls back to cached shell
   assert.match(sw, /scopePath \+ '404\.html'/); // direct 404.html is 200, unknown is 404
   assert.match(sw, /!isPage \|\| \/text/); // precached pages must be HTML
@@ -602,7 +602,7 @@ check('v3.5 SW/auth-return/handoff/image-host/spotify-intl/dialog-race guards', 
 
 check('v3.6 image-host completeness, preview caps, export fidelity, SW v36', () => {
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v39/);
+  assert.match(sw, /markdown-studio-shell-v40/);
   // Single-label/.home/.corp/.intranet/TEST-NET image hosts probe LAN DNS
   // exactly like the .lan forms v3.5 rejected.
   for (const src of ['https://nas/x.png', 'https://box.home/x.png', 'https://box.corp/x.png',
@@ -628,7 +628,7 @@ check('v3.6 image-host completeness, preview caps, export fidelity, SW v36', () 
 
 check('v3.7 v6 image hosts, embed variants, block scalars, decimal parity, SW v37', () => {
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v39/);
+  assert.match(sw, /markdown-studio-shell-v40/);
   assert.match(sw, /only-if-cached/);
   assert.match(sw, /cached && !url\.search/); // ?v= variant never gets stale canonical
   // Public v6 images render; special-use v6 / port 0 / reserved TLDs do not.
@@ -658,7 +658,7 @@ check('v3.7 v6 image hosts, embed variants, block scalars, decimal parity, SW v3
   assert.match(auth, /home\\\.arpa\|lan\|home\|corp\|intranet/); // avatar guard parity
 });
 
-check('v3.8 data-comma schemes, dead/reserved image hosts, relative escapes, publish caps, SW v39', () => {
+check('v3.8 data-comma schemes, dead/reserved image hosts, relative escapes, publish caps, SW v40', () => {
   const safe = (b) => InkForge.analyzeDocument('# T\n\n' + b).checks.find((c) => c.id === 'safe').ok;
   // Plain data: URLs use a comma, not ; or : — all four forms passed.
   for (const b of ['[x](data:text/html,<h1>hi</h1>)', '[x](data:image/svg+xml,<svg></svg>)',
@@ -697,4 +697,30 @@ check('Tabs component preview/export/publish cap', () => {
   assert.equal(mdx('<Tabs>A :: x</Tabs>'), true);
 });
 
-console.log(`\n${passed}/35 InkForge checks passed`);
+
+check('v3.9 palette search/favourites/recents/density + Tabs snippet parity, SW v40', () => {
+  // Snippet byte-identical to platform registry + portfolio admin.
+  const tabs = InkForge.COMPONENTS.find((c) => c.name === 'Tabs');
+  assert.equal(tabs.snippet, '<Tabs title="Install">\nmacOS :: brew install java\nLinux :: sudo apt install default-jdk\n</Tabs>');
+  assert.equal(InkForge.searchComponents('').length, 18);
+  assert.equal(InkForge.searchComponents('tabs')[0].name, 'Tabs');
+  assert.deepEqual(InkForge.searchComponents('tab panel').map((c) => c.name), ['Tabs']);
+  assert.ok(InkForge.searchComponents('video').some((c) => c.name === 'YouTube'));
+  assert.deepEqual(InkForge.searchComponents('no-such-thing'), []);
+  const ordered = InkForge.orderComponents({ hidden: ['Badge', 'Evil'], favourites: ['Quiz', 'Quiz'], recents: ['Chart', 'Quiz'] });
+  assert.deepEqual(ordered.slice(0, 2).map((c) => c.name), ['Quiz', 'Chart']);
+  assert.equal(ordered.length, 17);
+  assert.equal(InkForge.orderComponents({ hidden: 'Badge' }).length, 18);
+  const ink = readFileSync(new URL('../js/inkforge.js', import.meta.url), 'utf8');
+  assert.match(ink, /inkforge\.palette\.favourites/);
+  assert.match(ink, /inkforge\.palette\.recents/);
+  assert.match(ink, /inkforge\.palette\.density/);
+  const css = readFileSync(new URL('../styles/inkforge.css', import.meta.url), 'utf8');
+  const v39 = css.split('v3.9 palette')[1];
+  assert.ok(v39, 'v3.9 layer present');
+  assert.match(v39, /\.inkforge-insert-star[\s\S]*?width: 44px/);
+  assert.match(v39, /@media \(max-width: 760px\)[\s\S]*?font-size: 16px/);
+  assert.doesNotMatch(v39, /radial-gradient|#0ea5e9|#4f46e5/);
+});
+
+console.log(`\n${passed}/36 InkForge checks passed`);

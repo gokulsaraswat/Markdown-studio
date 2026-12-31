@@ -42,7 +42,7 @@
     { name: 'Badge', icon: '🏷', label: 'Badge', description: 'Label chip (e.g. difficulty)', snippet: '<Badge label="Intermediate" tone="tip" />' },
     { name: 'Progress', icon: '▰', label: 'Progress', description: 'Progress bar 0-100', snippet: '<Progress label="Course progress" value="40" />' },
     { name: 'Timeline', icon: '⏳', label: 'Timeline', description: 'Dated milestones, one per line', snippet: '<Timeline title="Journey">\n2024 — Started\n2025 — Shipped v1\n</Timeline>' },
-    { name: 'Tabs', icon: '🗂', label: 'Tabs', description: 'Tabbed panels, Label :: content per line', snippet: '<Tabs title="Install">\nmacOS :: brew install java\nLinux :: sudo apt install default-jdk\nWindows :: winget install Microsoft.OpenJDK.21\n</Tabs>' }
+    { name: 'Tabs', icon: '🗂', label: 'Tabs', description: 'Tabbed panels, Label :: content per line', snippet: '<Tabs title="Install">\nmacOS :: brew install java\nLinux :: sudo apt install default-jdk\n</Tabs>' }
   ];
   var ALLOWED = {};
   COMPONENTS.forEach(function (c) { ALLOWED[c.name] = c; });
@@ -1130,22 +1130,74 @@
     return Math.round(result * 1e10) / 1e10;
   }
 
-  /* Palette customisation (GATE-style hide/show), persisted locally. */
+  /* Palette customisation (GATE-style hide/show), persisted locally.
+     Search/order semantics mirror @gokulsaraswat/mdx
+     searchMdxComponents/orderMdxComponents so editor, platform and
+     portfolio admin find/order the same 18 names the same way. */
   var PALETTE_SETTINGS_KEY = 'inkforge.palette.hidden';
+  var PALETTE_FAVOURITES_KEY = 'inkforge.palette.favourites';
+  var PALETTE_RECENTS_KEY = 'inkforge.palette.recents';
+  var PALETTE_DENSITY_KEY = 'inkforge.palette.density';
+  function cleanNames(value) {
+    if (!Array.isArray(value)) return [];
+    var seen = {};
+    return value.filter(function (name) {
+      if (typeof name !== 'string' || !ALLOWED[name] || seen[name]) return false;
+      seen[name] = true; return true;
+    });
+  }
   function visibleComponents(hidden) {
     var set = {};
-    (Array.isArray(hidden) ? hidden : []).forEach(function (name) { set[name] = true; });
+    cleanNames(hidden).forEach(function (name) { set[name] = true; });
     return COMPONENTS.filter(function (c) { return !set[c.name]; });
   }
-  function loadHiddenComponents() {
+  function foldSearch(value) {
+    return String(value == null ? '' : value).slice(0, 200).normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/ß/g, 'ss').replace(/æ/g, 'ae').replace(/œ/g, 'oe')
+      .replace(/ø/g, 'o').replace(/đ/g, 'd').replace(/ł/g, 'l').replace(/þ/g, 'th');
+  }
+  function searchComponents(query) {
+    var tokens = foldSearch(query).split(/\s+/).filter(Boolean).slice(0, 8);
+    if (!tokens.length) return COMPONENTS.slice();
+    var scored = [];
+    COMPONENTS.forEach(function (component, index) {
+      var haystack = foldSearch(component.name + ' ' + component.label + ' ' + component.description);
+      if (!tokens.every(function (token) { return haystack.indexOf(token) !== -1; })) return;
+      var joined = tokens.join(' ');
+      var name = foldSearch(component.name);
+      var score = name === joined ? 0 : name.indexOf(joined) === 0 ? 1
+        : foldSearch(component.label).indexOf(joined) === 0 ? 2 : 3;
+      scored.push({ component: component, score: score, index: index });
+    });
+    return scored.sort(function (a, b) { return a.score - b.score || a.index - b.index; })
+      .map(function (row) { return row.component; });
+  }
+  function orderComponents(options) {
+    var opts = options && typeof options === 'object' ? options : {};
+    var hidden = {};
+    cleanNames(opts.hidden).forEach(function (name) { hidden[name] = true; });
+    var pinned = cleanNames([].concat(cleanNames(opts.favourites), cleanNames(opts.recents)))
+      .filter(function (name) { return !hidden[name]; });
+    var pinnedSet = {};
+    pinned.forEach(function (name) { pinnedSet[name] = true; });
+    return pinned.map(function (name) { return ALLOWED[name]; }).concat(
+      COMPONENTS.filter(function (c) { return !hidden[c.name] && !pinnedSet[c.name]; }));
+  }
+  function loadPaletteList(key) {
     try {
-      var raw = global.localStorage && global.localStorage.getItem(PALETTE_SETTINGS_KEY);
-      var parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed.filter(function (n) { return ALLOWED[n]; }) : [];
+      var raw = global.localStorage && global.localStorage.getItem(key);
+      return cleanNames(raw ? JSON.parse(raw) : []);
     } catch (e) { return []; }
   }
-  function saveHiddenComponents(hidden) {
-    try { if (global.localStorage) global.localStorage.setItem(PALETTE_SETTINGS_KEY, JSON.stringify(hidden || [])); } catch (e) { /* storage unavailable */ }
+  function savePaletteList(key, names) {
+    try { if (global.localStorage) global.localStorage.setItem(key, JSON.stringify(cleanNames(names))); } catch (e) { /* storage unavailable */ }
+  }
+  function loadHiddenComponents() { return loadPaletteList(PALETTE_SETTINGS_KEY); }
+  function saveHiddenComponents(hidden) { savePaletteList(PALETTE_SETTINGS_KEY, hidden); }
+  function loadPaletteDensity() {
+    try { return global.localStorage && global.localStorage.getItem(PALETTE_DENSITY_KEY) === 'compact' ? 'compact' : 'comfortable'; }
+    catch (e) { return 'comfortable'; }
   }
 
   /* Cross-app hand-off: #import=<base64url utf8> carries a document from
@@ -1244,35 +1296,97 @@
   }
 
   function openInsertMenu(onInsert) {
-    openOverlay('Insert MDX component', 'Allowlisted components only — preview renders them as safe cards, never as code.', function (body, close) {
+    openOverlay('Insert MDX component', 'Search, star favourites, hide what you never use — preview renders safe cards, never code.', function (body, close) {
+      var searchWrap = el('div', 'inkforge-palette-search');
+      searchWrap.appendChild(el('span', 'inkforge-palette-search__icon', '⌕'));
+      var search = document.createElement('input');
+      search.type = 'search';
+      search.placeholder = 'Search components…';
+      search.setAttribute('aria-label', 'Search MDX components');
+      search.autocomplete = 'off';
+      var clearSearch = el('button', 'inkforge-palette-search__clear', '✕');
+      clearSearch.type = 'button';
+      clearSearch.setAttribute('aria-label', 'Clear search');
+      clearSearch.hidden = true;
+      var count = el('span', 'inkforge-palette-search__count');
+      count.setAttribute('aria-live', 'polite');
+      searchWrap.appendChild(search);
+      searchWrap.appendChild(clearSearch);
+      searchWrap.appendChild(count);
+      body.appendChild(searchWrap);
+
       var grid = el('div', 'inkforge-insert-grid');
+      function insert(component) {
+        var recents = loadPaletteList(PALETTE_RECENTS_KEY)
+          .filter(function (name) { return name !== component.name; });
+        recents.unshift(component.name);
+        savePaletteList(PALETTE_RECENTS_KEY, recents.slice(0, 5));
+        close();
+        if (onInsert) onInsert(component.snippet, component);
+      }
       function renderGrid() {
         grid.textContent = '';
-        var visible = visibleComponents(loadHiddenComponents());
+        grid.classList.toggle('is-compact', loadPaletteDensity() === 'compact');
+        var hidden = loadHiddenComponents();
+        var favourites = loadPaletteList(PALETTE_FAVOURITES_KEY);
+        var recents = loadPaletteList(PALETTE_RECENTS_KEY);
+        var matched = {};
+        searchComponents(search.value).forEach(function (c) { matched[c.name] = true; });
+        var visible = orderComponents({ hidden: hidden, favourites: favourites, recents: recents })
+          .filter(function (c) { return matched[c.name]; });
+        count.textContent = visible.length + ' of ' + COMPONENTS.length;
+        clearSearch.hidden = !search.value;
         if (!visible.length) {
-          grid.appendChild(el('p', 'inkforge-insert-empty',
-            'All components are hidden. Show some below to insert again.'));
+          grid.appendChild(el('p', 'inkforge-insert-empty', search.value
+            ? 'No component matches “' + search.value.slice(0, 60) + '”. Clear the search or show hidden components below.'
+            : 'All components are hidden. Show some below to insert again.'));
           return;
         }
         visible.forEach(function (component) {
+          var row = el('div', 'inkforge-insert-row');
           var btn = el('button', 'inkforge-insert-item');
           btn.type = 'button';
           btn.appendChild(el('span', 'inkforge-insert-item__icon', component.icon));
           var text = el('span', 'inkforge-insert-item__text');
-          text.appendChild(el('strong', null, component.label));
-          text.appendChild(el('span', null, component.description));
+          var title = el('strong', null, component.label);
+          if (favourites.indexOf(component.name) !== -1) title.textContent += ' ★';
+          else if (recents.indexOf(component.name) !== -1) title.textContent += ' · recent';
+          text.appendChild(title);
+          text.appendChild(el('span', 'inkforge-insert-item__desc', component.description));
           btn.appendChild(text);
-          btn.addEventListener('click', function () {
-            close();
-            if (onInsert) onInsert(component.snippet, component);
+          btn.addEventListener('click', function () { insert(component); });
+          var star = el('button', 'inkforge-insert-star',
+            favourites.indexOf(component.name) !== -1 ? '★' : '☆');
+          star.type = 'button';
+          star.setAttribute('aria-pressed', favourites.indexOf(component.name) !== -1 ? 'true' : 'false');
+          star.setAttribute('aria-label', (favourites.indexOf(component.name) !== -1
+            ? 'Remove ' : 'Favourite ') + component.label);
+          star.addEventListener('click', function () {
+            var current = loadPaletteList(PALETTE_FAVOURITES_KEY);
+            savePaletteList(PALETTE_FAVOURITES_KEY, current.indexOf(component.name) !== -1
+              ? current.filter(function (name) { return name !== component.name; })
+              : current.concat(component.name));
+            renderGrid();
           });
-          grid.appendChild(btn);
+          row.appendChild(btn);
+          row.appendChild(star);
+          grid.appendChild(row);
         });
       }
+      search.addEventListener('input', renderGrid);
+      search.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        var first = grid.querySelector('.inkforge-insert-item');
+        if (first) first.click();
+      });
+      clearSearch.addEventListener('click', function () {
+        search.value = ''; renderGrid(); search.focus();
+      });
       renderGrid();
       body.appendChild(grid);
       var customise = el('details', 'inkforge-customise');
-      customise.appendChild(el('summary', null, 'Customise palette (hide/show components)'));
+      customise.appendChild(el('summary', null, 'Customise palette (hide/show, density)'));
       var toggles = el('div', 'inkforge-customise__list');
       var hidden = loadHiddenComponents();
       COMPONENTS.forEach(function (component) {
@@ -1292,6 +1406,22 @@
         toggles.appendChild(label);
       });
       customise.appendChild(toggles);
+      var density = el('button', 'inkforge-btn inkforge-btn--ghost');
+      density.type = 'button';
+      function paintDensity() {
+        var compact = loadPaletteDensity() === 'compact';
+        density.textContent = compact ? '▤ Comfortable rows' : '☰ Compact rows';
+        density.setAttribute('aria-pressed', compact ? 'true' : 'false');
+      }
+      density.addEventListener('click', function () {
+        try {
+          if (global.localStorage) global.localStorage.setItem(PALETTE_DENSITY_KEY,
+            loadPaletteDensity() === 'compact' ? 'comfortable' : 'compact');
+        } catch (e) { /* storage unavailable */ }
+        paintDensity(); renderGrid();
+      });
+      paintDensity();
+      customise.appendChild(density);
       var showAll = el('button', 'inkforge-btn inkforge-btn--ghost', 'Show all components');
       showAll.type = 'button';
       showAll.addEventListener('click', function () {
@@ -1300,6 +1430,14 @@
         renderGrid();
       });
       customise.appendChild(showAll);
+      var clearPins = el('button', 'inkforge-btn inkforge-btn--ghost', 'Clear favourites + recents');
+      clearPins.type = 'button';
+      clearPins.addEventListener('click', function () {
+        savePaletteList(PALETTE_FAVOURITES_KEY, []);
+        savePaletteList(PALETTE_RECENTS_KEY, []);
+        renderGrid();
+      });
+      customise.appendChild(clearPins);
       customise.appendChild(el('p', 'inkforge-customise__note', 'Applies immediately. Saved on this device only.'));
       body.appendChild(customise);
     });
@@ -1519,6 +1657,8 @@
     analyzeDocument: analyzeDocument,
     evaluateExpression: evaluateExpression,
     visibleComponents: visibleComponents,
+    searchComponents: searchComponents,
+    orderComponents: orderComponents,
     encodeHandoff: encodeHandoff,
     decodeHandoff: decodeHandoff,
     slugify: slugify,

@@ -1095,3 +1095,46 @@ html, body { overscroll-behavior-y: none; }
 @media (max-width: 640px) {
   .markdown-body .mdx-card { border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; }
 }
+
+/* ---- v3.9 palette: search + favourites/recents + density, de-boxed ----
+   Hairline rows only; glass stays on the sheet. Icon-first, 44px stars,
+   16px search on phones (no iOS zoom), one column thumb-first. */
+.inkforge-palette-search {
+  display: flex; align-items: center; gap: 8px;
+  border-bottom: 1px solid var(--border-strong);
+  padding: 2px 2px 8px; margin-bottom: 4px;
+}
+.inkforge-palette-search__icon { font-size: 1.25rem; color: var(--text-muted); line-height: 1; }
+.inkforge-palette-search input {
+  flex: 1; min-width: 0; border: 0; background: transparent; outline: none;
+  color: var(--text-strong); font: inherit; font-size: 1rem; min-height: 44px;
+}
+.inkforge-palette-search input::placeholder { color: var(--text-muted); }
+.inkforge-palette-search__clear {
+  border: 0; background: var(--inkforge-green-soft); color: var(--text-strong);
+  width: 44px; height: 44px; border-radius: 999px; cursor: pointer; flex: none;
+}
+.inkforge-palette-search__count { color: var(--text-muted); font-size: 0.8rem; white-space: nowrap; }
+.inkforge-insert-row { display: flex; align-items: stretch; min-width: 0; }
+.inkforge-insert-row .inkforge-insert-item { flex: 1; min-width: 0; text-align: left; }
+.inkforge-insert-star {
+  border: 0; border-bottom: 1px solid var(--border-soft); background: transparent;
+  color: var(--accent); font-size: 1.15rem; width: 44px; min-height: 44px;
+  cursor: pointer; flex: none; touch-action: manipulation;
+}
+.inkforge-insert-star[aria-pressed="false"] { color: var(--text-muted); }
+.inkforge-insert-star:focus-visible, .inkforge-palette-search__clear:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.inkforge-insert-grid.is-compact .inkforge-insert-item { min-height: 44px; padding: 6px; }
+.inkforge-insert-grid.is-compact .inkforge-insert-item__desc { display: none; }
+.inkforge-customise .inkforge-btn { margin-right: 8px; }
+@media (max-width: 760px) {
+  .inkforge-insert-grid { grid-template-columns: 1fr; }
+  .inkforge-palette-search input { font-size: 16px; }
+  .inkforge-sheet__subtitle { display: none; } /* icon/search first on phone */
+}
+@media (forced-colors: active) {
+  .inkforge-palette-search { border-bottom-color: CanvasText; }
+  .inkforge-insert-star { border-bottom-color: CanvasText; }
+}
