@@ -1179,3 +1179,18 @@ html, body { overscroll-behavior-y: none; }
 .inkforge-inventory { border-top: 1px solid rgb(136 214 175 / 16%); padding-top: 0.5rem; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .inkforge-inventory { font-size: 0.82rem; line-height: 1.5; } }
 @media print { .inkforge-inventory { border-top-color: #999; } }
+
+/* v4.5 phone-first toolbar: one swipeable line, group labels hidden
+   (icons+tooltips carry meaning), 44px targets, press feedback.
+   Content first: no wrap, no extra rows, no boxes added. */
+@media (max-width: 760px) {
+  .toolbar-strip { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    gap: 8px; padding: 8px 10px; -webkit-overflow-scrolling: touch; }
+  .toolbar-strip::-webkit-scrollbar { display: none; }
+  .toolbar-strip .toolbar-label { display: none; }
+  .toolbar-strip .toolbar-group { flex: 0 0 auto; }
+  .toolbar-btn { min-height: 44px; }
+  .toolbar-btn:active { transform: scale(0.94); }
+}
+@media (prefers-reduced-motion: reduce) { .toolbar-btn:active { transform: none; } }
+@media (forced-colors: active) { .toolbar-btn:focus-visible { outline: 2px solid Highlight; } }
