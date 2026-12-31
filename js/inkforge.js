@@ -27,7 +27,7 @@
   var COMPONENTS = [
     { name: 'Callout', icon: '💡', label: 'Callout', description: 'Note / tip / warning box', snippet: '<Callout type="tip" title="Tip">\nWrite the callout text here.\n</Callout>' },
     { name: 'YouTube', icon: '▶', label: 'YouTube', description: 'Video embed card', snippet: '<YouTube id="dQw4w9WgXcQ" title="Video title" />' },
-    { name: 'Spotify', icon: '♪', label: 'Spotify', description: 'Track / album / playlist card', snippet: '<Spotify url="https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC" title="Track title" />' },
+    { name: 'Spotify', icon: '♪', label: 'Spotify', description: 'Track / album / playlist / artist card', snippet: '<Spotify url="https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC" title="Track title" />' },
     { name: 'Tweet', icon: '𝕏', label: 'Tweet / X', description: 'Post embed card', snippet: '<Tweet url="https://x.com/user/status/1234567890" />' },
     { name: 'CodePen', icon: '⬢', label: 'CodePen', description: 'Pen embed card', snippet: '<CodePen url="https://codepen.io/user/pen/AbCdEf" title="Pen title" />' },
     { name: 'Mermaid', icon: '◇', label: 'Mermaid', description: 'Diagram source card', snippet: '<Mermaid title="Flow">\ngraph TD\n  A[Start] --> B[Done]\n</Mermaid>' },
@@ -389,7 +389,7 @@
       return { type: 'youtube', id: id, url: 'https://www.youtube.com/watch?v=' + id, title: title || 'YouTube video' };
     }
     if (name === 'Spotify') {
-      if (!/^https:\/\/open\.spotify\.com\/(intl-[a-z]{2}(-[a-z]{2})?\/)?(embed\/)?(track|album|playlist|episode|show)\/[A-Za-z0-9]{1,64}\/?(?:[?#].*)?$/i.test(url)) return null; // intl-/embed/ URLs validate in platform; placeholder here broke parity
+      if (!/^https:\/\/open\.spotify\.com\/(intl-[a-z]{2}(-[a-z]{2})?\/)?(embed\/)?(track|album|playlist|episode|show|artist)\/[A-Za-z0-9]{1,64}\/?(?:[?#].*)?$/i.test(url)) return null; // intl-/embed/ URLs validate in platform; placeholder here broke parity
       return { type: 'spotify', url: url, title: title || 'Spotify' };
     }
     if (name === 'Tweet') {

@@ -212,3 +212,5 @@ Next: Phase 1 = Vite + ES modules + React 19 refactor with an identical walk fin
 - 2027-01-01 v6.2 SW v53: one-login SSO copy + linked accounts, manual Backup button, Saved ✓ pill, font/cursor/transition cycle toggles (calm/crazy/off), offline message changeable (tap pill), shortcuts ?/Alt+B/W/V/P/T, Print + Top buttons, blurred GS loading skeleton, NO progress bar (test-enforced), content-visibility + slow-display speed balance, docs/APK.md (PWA+TWA, signing owner-only). Tests 50/50.
 
 - 2027-01-01 responsive human-eye SW v54: tablet split no longer collapses on pane hover/click (setPaneSingle only via toggle/swipe/Alt+W/V), phone swipe selection/edge/RTL/link guards, divider touch-pointer + keyboard separator, block fields 16px no iOS zoom, sheets scroll in viewport, overflow-x clip. Tests 51/51.
+
+- 2027-01-01 five-app next pass SW v56: colour/font/cursor/motion/language pre-paint in index.html (Arabic RTL + serif no longer flash default LTR/sans on reload), applyPrefs restores lang/dir; Spotify artist embeds; find bar is a real search region (type=search, enterkeyhint, live match count). Nothing removed. Tests 53/53.

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'markdown-studio-shell-v55';
+const CACHE_NAME = 'markdown-studio-shell-v56';
 // Auth chain (vendor/supabase.js + js/auth.js) is deliberately absent:
 // guests never download it; the fetch handler runtime-caches it after
 // the first real sign-in load, so offline sign-in still works after.

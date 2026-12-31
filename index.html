@@ -38,6 +38,21 @@
             document.documentElement.classList.add('dark');
           }
           document.documentElement.style.colorScheme = theme;
+          // Colour/font/cursor/motion/language pre-paint: these lived only
+          // in app.js render, so a serif/Arabic-RTL workspace flashed the
+          // default font + LTR on every reload.
+          var pick = function (key, allowed, fallback) {
+            try { var v = localStorage.getItem(key); return allowed.indexOf(v) > -1 ? v : fallback; }
+            catch (e) { return fallback; }
+          };
+          var root = document.documentElement;
+          root.dataset.colour = pick('inkforge_colour', ['mint','ocean','violet','rose','amber','lime','teal','indigo','peach','sky','grape','mono'], 'mint');
+          root.dataset.font = pick('inkforge_font', ['sans','serif','mono','rounded'], 'sans');
+          root.dataset.cursor = pick('inkforge_cursor', ['auto','text','crosshair'], 'auto');
+          root.dataset.motion = pick('inkforge_motion', ['calm','crazy','off'], 'calm');
+          var lang = pick('inkforge_lang', ['en','hi','hinglish','es','fr','de','ja','ar'], 'en');
+          root.lang = lang === 'hinglish' ? 'hi' : lang;
+          root.dir = lang === 'ar' ? 'rtl' : 'ltr';
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute('content', theme === 'dark' ? '#071a12' : '#f4f7f4');
         } catch (error) {

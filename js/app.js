@@ -3931,14 +3931,17 @@
         : 'No matches';
     }
 
-    return e('div', { className: 'findbar' }, [
+    return e('div', { className: 'findbar', role: 'search', 'aria-label': 'Find and replace' }, [
       e('div', { key: 'inputs', className: 'findbar__inputs' }, [
         e('label', { key: 'find', className: 'findbar-field' }, [
           e('span', { key: 'label', className: 'findbar-field__label' }, 'Find'),
           e('input', {
             key: 'input',
             ref: function (node) { this.findInputRef = node; }.bind(this),
-            type: 'text',
+            type: 'search',
+            autoComplete: 'off',
+            enterKeyHint: 'search',
+            'aria-label': 'Find in markdown source',
             value: this.state.findQuery,
             onChange: this.handleFindQueryChange,
             onKeyDown: this.handleFindInputKeyDown,
@@ -3961,10 +3964,8 @@
         ])
       ]),
       e('div', { key: 'actions', className: 'findbar__actions' }, [
-        e(StatusChip, {
-          key: 'status',
-          tone: this.state.searchMatchCount ? 'accent' : 'warning'
-        }, status),
+        e('span', { key: 'status', role: 'status', 'aria-live': 'polite' },
+          e(StatusChip, { tone: this.state.searchMatchCount ? 'accent' : 'warning' }, status)),
         e(ToolbarButton, {
           key: 'prev',
           onClick: this.findPrevious,
@@ -4740,6 +4741,10 @@
       });
     }
     var rootEl = document.documentElement;
+    var lang = this.uiLang();
+    var langCode = ['en','hi','hinglish','es','fr','de','ja','ar'].indexOf(lang) > -1 ? lang : 'en';
+    rootEl.lang = langCode === 'hinglish' ? 'hi' : langCode;
+    rootEl.dir = langCode === 'ar' ? 'rtl' : 'ltr';
     [['inkforge_font', 'font', 'sans'], ['inkforge_cursor', 'cursor', 'auto'], ['inkforge_motion', 'motion', 'calm']]
       .forEach(function (cfg) {
         var v = cfg[2];
