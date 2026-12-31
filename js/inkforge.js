@@ -1277,6 +1277,29 @@
       return e.name + (e.count > 1 ? ' \u00d7' + e.count : '');
     }).join(' \u00b7 ');
   }
+  /* Link inventory (platform mdxLinkInventory parity): markdown links and
+     images outside fenced code/frontmatter, deduped by kind+URL keeping the
+     first label, capped at 200. Junk -> []. */
+  function linkInventory(source) {
+    var text = String(source == null ? '' : source).slice(0, 2000000);
+    var body = text;
+    try { var fm = parseFrontmatter(text); if (fm && typeof fm.body === 'string') body = fm.body; } catch (e) {}
+    var prose = body.replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1[ \t]*$/gm, '');
+    var seen = {}, out = [], m;
+    var re = /(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+    while ((m = re.exec(prose)) && out.length < 200) {
+      var kind = m[1] ? 'image' : 'link', url = m[3].slice(0, 500), key = kind + ' ' + url;
+      if (seen[key]) continue;
+      seen[key] = 1;
+      out.push({ kind: kind, label: m[2].replace(/\s+/g, ' ').trim().slice(0, 160), url: url });
+    }
+    return out;
+  }
+  function formatLinkInventory(source) {
+    return linkInventory(source).map(function (e) {
+      return '- ' + (e.kind === 'image' ? 'image: ' : '') + (e.label ? e.label + ' — ' : '') + e.url;
+    }).join('\n');
+  }
   function loadPaletteList(key) {
     try {
       var raw = global.localStorage && global.localStorage.getItem(key);
@@ -1633,6 +1656,7 @@
       action('⧉ Copy embeds list', function () { copyText(result.embedsJson, function (ok) { toast(ok ? 'Embeds list copied (' + result.embeds.length + ').' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
       action('⧉ Copy outline', function () { var outline = documentOutline(options.source || ''); if (!outline) { toast('No headings yet — add ## sections first.', 'error'); return; } copyText(outline, function (ok) { toast(ok ? 'Outline copied (' + outline.split('\n').length + ' headings).' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
       action('⧉ Copy component inventory', function () { var inv = formatComponentInventory(options.source || ''); if (!inv) { toast('No MDX components yet — insert one from the palette first.', 'error'); return; } copyText(inv, function (ok) { toast(ok ? 'Component inventory copied.' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
+      action('⧉ Copy links list', function () { var links = formatLinkInventory(options.source || ''); if (!links) { toast('No links or images yet — add [text](url) first.', 'error'); return; } copyText(links, function (ok) { toast(ok ? 'Links list copied (' + links.split('\n').length + ').' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
       action('⧉ Copy insights summary', function () { copyText(formatInsightsSummary(documentInsights(options.source || ''), result.frontmatter && result.frontmatter.title), function (ok) { toast(ok ? 'Insights summary copied.' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
       body.appendChild(actions);
 
@@ -1800,6 +1824,8 @@
     documentOutline: documentOutline,
     componentInventory: componentInventory,
     formatComponentInventory: formatComponentInventory,
+    linkInventory: linkInventory,
+    formatLinkInventory: formatLinkInventory,
     encodeHandoff: encodeHandoff,
     decodeHandoff: decodeHandoff,
     slugify: slugify,

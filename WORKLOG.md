@@ -196,3 +196,4 @@ Next: Phase 1 = Vite + ES modules + React 19 refactor with an identical walk fin
 
 ## 2027-01-01 — v4.3 component inventory (SW v44)
 - Export sheet: Components inventory line (hairline, de-boxed) + Copy component inventory; `componentInventory`/`formatComponentInventory` mirror platform `mdxComponentInventory` (18 registry order, nested counted, fenced/unknown excluded). Nothing removed. Tests 40/40.
+- 2027-01-01 v4.4: link inventory (linkInventory/formatLinkInventory, platform mdxLinkInventory parity — links+images outside fences/frontmatter, deduped, cap 200) + Copy links list export action. SW v45. Tests 41/41.
