@@ -16,6 +16,14 @@
   var DISPLAY_NAME = 'InkForge — MDX Atelier';
   var SHORT_NAME = 'InkForge';
 
+  /* Sibling apps (five-app cross-links; canonical live URLs). */
+  var APP_LINKS = [
+    { id: 'portfolio', label: 'Portfolio', url: 'https://bestportofolio.vercel.app/' },
+    { id: 'admin', label: 'Super Admin', url: 'https://admin-eta-six-83.vercel.app/login' },
+    { id: 'gspace', label: 'GSpace', url: 'https://g-space-mauve.vercel.app/' },
+    { id: 'hub', label: 'G Mobilize', url: 'https://gokulmobilize.vercel.app/apps/' }
+  ];
+
   var COMPONENTS = [
     { name: 'Callout', icon: '💡', label: 'Callout', description: 'Note / tip / warning box', snippet: '<Callout type="tip" title="Tip">\nWrite the callout text here.\n</Callout>' },
     { name: 'YouTube', icon: '▶', label: 'YouTube', description: 'Video embed card', snippet: '<YouTube id="dQw4w9WgXcQ" title="Video title" />' },
@@ -584,6 +592,18 @@
       action('⧉ Copy embeds list', function () { copyText(result.embedsJson, function () { toast('Embeds list copied (' + result.embeds.length + ').', 'success'); }); });
       body.appendChild(actions);
 
+      var links = el('nav', 'inkforge-applinks');
+      links.setAttribute('aria-label', 'Open a sibling app');
+      links.appendChild(el('span', 'inkforge-applinks__label', 'Open:'));
+      APP_LINKS.forEach(function (link) {
+        var a = el('a', 'inkforge-applinks__link', link.label);
+        a.href = link.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        links.appendChild(a);
+      });
+      body.appendChild(links);
+
       function section(title, content) {
         var wrap = el('section', 'inkforge-export-section');
         wrap.appendChild(el('h4', null, title));
@@ -641,6 +661,7 @@
     DISPLAY_NAME: DISPLAY_NAME,
     SHORT_NAME: SHORT_NAME,
     COMPONENTS: COMPONENTS,
+    APP_LINKS: APP_LINKS,
     ALLOWED: ALLOWED,
     escapeHtml: escapeHtml,
     parseProps: parseProps,

@@ -106,4 +106,9 @@ check('frontmatter defaults derived when missing', () => {
   assert.match(out.frontmatter.excerpt, /First para/);
 });
 
-console.log(`\n${passed}/7 InkForge checks passed`);
+check('sibling app cross-links are canonical https URLs', () => {
+  assert.deepEqual(InkForge.APP_LINKS.map((l) => l.id), ['portfolio', 'admin', 'gspace', 'hub']);
+  for (const l of InkForge.APP_LINKS) assert.match(l.url, /^https:\/\//);
+});
+
+console.log(`\n${passed}/8 InkForge checks passed`);
