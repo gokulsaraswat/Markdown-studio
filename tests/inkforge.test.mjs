@@ -111,4 +111,14 @@ check('sibling app cross-links are canonical https URLs', () => {
   for (const l of InkForge.APP_LINKS) assert.match(l.url, /^https:\/\//);
 });
 
-console.log(`\n${passed}/8 InkForge checks passed`);
+check('publish check flags gaps and passes a complete doc', () => {
+  const bad = InkForge.analyzeDocument('# Hi\n\n![](x.png) [a]() <Evil/>', 'x.md');
+  assert.equal(bad.ready, false);
+  assert.deepEqual(bad.unknownComponents, ['Evil']);
+  assert.ok(bad.checks.find((c) => c.id === 'alt' && !c.ok));
+  const good = InkForge.analyzeDocument('---\ntitle: "T"\nslug: "t-post"\nexcerpt: "A sufficiently long excerpt describing this post well."\ntags: [java]\ncover: "https://example.com/c.png"\n---\n\n# T\n\n## Intro\n\n![diagram](https://example.com/a.png)\n\nText.', 't.md');
+  assert.equal(good.ready, true, JSON.stringify(good.checks));
+  assert.ok(good.readingMinutes >= 1 && good.words > 0);
+});
+
+console.log(`\n${passed}/9 InkForge checks passed`);

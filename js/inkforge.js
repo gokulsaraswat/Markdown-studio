@@ -475,6 +475,48 @@
     };
   }
 
+
+  /* Publish-readiness check: pure, no network. Used by Export for Portfolio. */
+  function analyzeDocument(source, fileName) {
+    var parsed = parseFrontmatter(source);
+    var body = parsed.body || '';
+    var exported = buildPortfolioExport(source, fileName);
+    var fm = exported.frontmatter;
+    var words = body.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+    var headings = [];
+    body.split(/\r?\n/).forEach(function (line) {
+      var m = line.match(/^(#{1,6})\s+(.+)$/);
+      if (m) headings.push({ level: m[1].length, text: m[2].trim() });
+    });
+    var unknown = scanComponents(body).filter(function (seg) {
+      return seg.type === 'component' && !ALLOWED[seg.name];
+    }).map(function (seg) { return seg.name; });
+    var imagesNoAlt = (body.match(/!\[\s*\]\([^)]+\)/g) || []).length;
+    var emptyLinks = (body.match(/\[[^\]]*\]\(\s*\)/g) || []).length;
+    var checks = [
+      { id: 'title', ok: !!fm.title, label: 'Title set', hint: 'Add frontmatter title or an H1.' },
+      { id: 'slug', ok: /^[a-z0-9]+(-[a-z0-9]+)*$/.test(fm.slug || ''), label: 'Slug is URL-safe', hint: 'Use lowercase words separated by hyphens.' },
+      { id: 'excerpt', ok: (fm.excerpt || '').length >= 40, label: 'Excerpt is descriptive (40+ chars)', hint: 'Write a one-line summary for cards and search.' },
+      { id: 'tags', ok: Array.isArray(fm.tags) && fm.tags.length > 0, label: 'At least one tag', hint: 'Add tags in frontmatter, e.g. tags: [java, spring].' },
+      { id: 'cover', ok: !!fm.cover, label: 'Cover image set', hint: 'Optional but recommended for portfolio cards.' },
+      { id: 'headings', ok: headings.length > 0, label: 'Has headings for outline/TOC', hint: 'Add ## section headings.' },
+      { id: 'unknown', ok: unknown.length === 0, label: 'No unknown MDX components', hint: unknown.length ? 'Unknown: ' + unknown.join(', ') + ' (kept out of .md export).' : '' },
+      { id: 'alt', ok: imagesNoAlt === 0, label: 'All images have alt text', hint: imagesNoAlt + ' image(s) missing alt text.' },
+      { id: 'links', ok: emptyLinks === 0, label: 'No empty links', hint: emptyLinks + ' link(s) with an empty URL.' }
+    ];
+    var passed = checks.filter(function (c) { return c.ok; }).length;
+    return {
+      words: words,
+      readingMinutes: Math.max(1, Math.round(words / 200)),
+      headings: headings,
+      embeds: exported.embeds.length,
+      unknownComponents: unknown,
+      checks: checks,
+      score: passed + '/' + checks.length,
+      ready: passed === checks.length
+    };
+  }
+
   /* ---------- overlay UI (insert menu / portfolio export / phone dock) ---------- */
 
   function el(tag, className, text) {
@@ -589,6 +631,8 @@
       action('⇩ ' + result.fileNameMdx, function () { download(result.fileNameMdx, result.mdx, 'text/markdown;charset=utf-8'); toast('Downloaded ' + result.fileNameMdx + '.', 'success'); }, true);
       action('⇩ ' + result.fileNameMd, function () { download(result.fileNameMd, result.markdown, 'text/markdown;charset=utf-8'); toast('Downloaded ' + result.fileNameMd + ' (Markdown-safe).', 'success'); });
       action('⧉ Copy frontmatter JSON', function () { copyText(result.frontmatterJson, function () { toast('Frontmatter JSON copied.', 'success'); }); });
+      action('⧉ Copy .mdx', function () { copyText(result.mdx, function () { toast('MDX copied.', 'success'); }); });
+      action('⧉ Copy .md', function () { copyText(result.markdown, function () { toast('Markdown copied.', 'success'); }); });
       action('⧉ Copy embeds list', function () { copyText(result.embedsJson, function () { toast('Embeds list copied (' + result.embeds.length + ').', 'success'); }); });
       body.appendChild(actions);
 
@@ -611,6 +655,18 @@
         wrap.appendChild(pre);
         body.appendChild(wrap);
       }
+      var health = analyzeDocument(options.source || '', options.fileName || 'untitled.md');
+      var healthWrap = el('section', 'inkforge-export-section');
+      healthWrap.appendChild(el('h4', null, 'Publish check ' + health.score + ' · ' + health.words + ' words · ~' + health.readingMinutes + ' min read · ' + health.embeds + ' embeds'));
+      var list = el('ul', 'inkforge-checks');
+      health.checks.forEach(function (check) {
+        var item = el('li', 'inkforge-checks__item' + (check.ok ? ' is-ok' : ' is-warn'));
+        item.appendChild(el('span', 'inkforge-checks__mark', check.ok ? '✓' : '!'));
+        item.appendChild(el('span', null, check.label + (check.ok || !check.hint ? '' : ' — ' + check.hint)));
+        list.appendChild(item);
+      });
+      healthWrap.appendChild(list);
+      body.appendChild(healthWrap);
       section('Frontmatter', result.frontmatterYaml.trim());
       section('Embeds (' + result.embeds.length + ')', result.embedsJson);
       section('.md preview (Markdown-safe)', result.markdown.slice(0, 4000));
@@ -671,6 +727,7 @@
     toMarkdownSafe: toMarkdownSafe,
     parseFrontmatter: parseFrontmatter,
     buildPortfolioExport: buildPortfolioExport,
+    analyzeDocument: analyzeDocument,
     slugify: slugify,
     openInsertMenu: openInsertMenu,
     openPortfolioExport: openPortfolioExport,
