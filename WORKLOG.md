@@ -189,3 +189,7 @@ Next: Phase 1 = Vite + ES modules + React 19 refactor with an identical walk fin
 - Copy-snippet button (⧉, 44px) per row copies without inserting, ✓/! feedback.
 - Export sheet document insights: headings/links/images/code blocks/MDX components/tasks done-total (fenced code + frontmatter excluded from prose counts, Hindi marks kept in words).
 - SW v41. Tests 37/37.
+
+## 2026-12-31 — v4.1 insights summary (feature round)
+- Export sheet: ⧉ Copy insights summary (one-line words/min/headings/links/images/code/MDX/tasks, title-prefixed); insights line now also shows characters + sentences (Hindi danda counted). Pure `formatInsightsSummary`, junk-safe. Tabular-number hairline polish, no box.
+- SW v42. Tests 38/38.

@@ -1223,9 +1223,23 @@
     var tasksDone = (prose.match(/^[ \t]*[-*+] \[[xX]\]/gm) || []).length;
     var components = 0;
     try { components = scanComponents(body).filter(function (seg) { return seg.type === 'component'; }).length; } catch (e) {}
-    return { words: words, readingMinutes: words ? Math.max(1, Math.round(words / 200)) : 0,
+    var sentences = (prose.replace(/\]\([^)]*\)/g, ']').match(/[^.!?\u0964]+[.!?\u0964]+/g) || []).length; // link URLs are not sentences
+    return { words: words, characters: prose.replace(/\s/g, '').length, sentences: sentences,
+      readingMinutes: words ? Math.max(1, Math.round(words / 200)) : 0,
       headings: headings, links: links, images: images, codeBlocks: codeBlocks,
       tasksDone: tasksDone, tasksTotal: tasksTotal, components: components };
+  }
+  /* One-line, copy-ready insights summary (export sheet + clipboard).
+     Junk input reads as zeroes; never throws. */
+  function formatInsightsSummary(ins, title) {
+    var n = function (v) { return typeof v === 'number' && isFinite(v) && v > 0 ? Math.floor(v) : 0; };
+    var s = ins && typeof ins === 'object' ? ins : {};
+    var head = String(title == null ? '' : title).replace(/\s+/g, ' ').trim().slice(0, 120);
+    var parts = [n(s.words) + ' words', '~' + n(s.readingMinutes) + ' min read',
+      n(s.headings) + ' headings', n(s.links) + ' links', n(s.images) + ' images',
+      n(s.codeBlocks) + ' code blocks', n(s.components) + ' MDX components'];
+    if (n(s.tasksTotal)) parts.push('tasks ' + n(s.tasksDone) + '/' + n(s.tasksTotal));
+    return (head ? head + ' — ' : '') + parts.join(' · ');
   }
   function loadPaletteList(key) {
     try {
@@ -1581,6 +1595,7 @@
         copyText(link, function (ok) { toast(ok ? 'Hand-off link copied (' + link.length + ' chars). Opens this document in InkForge.' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); });
       });
       action('⧉ Copy embeds list', function () { copyText(result.embedsJson, function (ok) { toast(ok ? 'Embeds list copied (' + result.embeds.length + ').' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
+      action('⧉ Copy insights summary', function () { copyText(formatInsightsSummary(documentInsights(options.source || ''), result.frontmatter && result.frontmatter.title), function (ok) { toast(ok ? 'Insights summary copied.' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
       body.appendChild(actions);
 
       var links = el('nav', 'inkforge-applinks');
@@ -1614,10 +1629,8 @@
       });
       healthWrap.appendChild(list);
       var ins = documentInsights(options.source || '');
-      var stats = el('p', 'inkforge-insights',
-        ins.headings + ' headings · ' + ins.links + ' links · ' + ins.images + ' images · ' +
-        ins.codeBlocks + ' code blocks · ' + ins.components + ' MDX components' +
-        (ins.tasksTotal ? ' · tasks ' + ins.tasksDone + '/' + ins.tasksTotal : ''));
+      var stats = el('p', 'inkforge-insights', formatInsightsSummary(ins) +
+        ' · ' + ins.characters + ' characters · ' + ins.sentences + ' sentences');
       healthWrap.appendChild(stats);
       body.appendChild(healthWrap);
       section('Frontmatter', result.frontmatterYaml.trim());
@@ -1743,6 +1756,7 @@
     componentCategory: componentCategory,
     filterComponents: filterComponents,
     documentInsights: documentInsights,
+    formatInsightsSummary: formatInsightsSummary,
     encodeHandoff: encodeHandoff,
     decodeHandoff: decodeHandoff,
     slugify: slugify,

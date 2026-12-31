@@ -1170,3 +1170,7 @@ html, body { overscroll-behavior-y: none; }
   .inkforge-insert-copy { border-bottom-color: CanvasText; }
 }
 @media print { .inkforge-palette-chips, .inkforge-insert-copy { display: none !important; } }
+
+/* v4.1 insights summary: tabular numbers, hairline only, no box */
+.inkforge-insights { font-variant-numeric: tabular-nums; line-height: 1.55; }
+@media print { .inkforge-insights { color: #000; } }
