@@ -1,13 +1,17 @@
 {
-  "name": "Markdown Studio",
-  "short_name": "MD Studio",
-  "description": "A local-first markdown workspace with live preview, browser backups, GitHub Pages support, and installable offline-friendly behavior.",
+  "name": "InkForge — MDX Atelier",
+  "short_name": "InkForge",
+  "description": "A local-first Markdown + MDX workspace with safe component cards, live preview, browser backups, and Export for Portfolio.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
-  "categories": ["productivity", "utilities", "developer"],
+  "background_color": "#071a12",
+  "theme_color": "#071a12",
+  "categories": [
+    "productivity",
+    "utilities",
+    "developer"
+  ],
   "icons": [
     {
       "src": "assets/icon-192.png",

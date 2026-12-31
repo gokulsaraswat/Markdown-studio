@@ -1,0 +1,109 @@
+// InkForge MDX layer checks. No dependencies: node tests/inkforge.test.mjs
+import assert from 'node:assert';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const InkForge = require('../js/inkforge.js');
+
+let passed = 0;
+function check(name, fn) {
+  fn();
+  passed += 1;
+  console.log('ok -', name);
+}
+
+const doc = [
+  '---',
+  'title: "Spring Notes"',
+  'tags: [java, spring]',
+  'type: blog',
+  '---',
+  '',
+  '# Spring Notes',
+  '',
+  '<Callout type="tip" title="Remember">Use **constructor** injection.</Callout>',
+  '',
+  '<YouTube id="dQw4w9WgXcQ" title="Talk" />',
+  '<Spotify url="https://open.spotify.com/track/abc123" />',
+  '<Tweet url="https://x.com/user/status/1234567890" />',
+  '<CodePen url="https://codepen.io/user/pen/AbCdEf" />',
+  '<Mermaid title="Flow">graph TD\n  A --> B</Mermaid>',
+  '<Image src="https://example.com/a.png" alt="Diagram" caption="Fig 1" />',
+  '<Table caption="Scores">\n\n| K | V |\n| --- | --- |\n| Java | 80 |\n\n</Table>',
+  '<Calendar date="2027-01-15" title="Exam" />',
+  '<Chart title="Scores" data="Java:80,Spring:100" />',
+  '<Quiz question="Pick one" options="a|b" answer="b" />',
+  '<Timeline title="Journey">\n2024 — Start\n2025 — Ship\n</Timeline>',
+  '',
+  '<Evil onClick={alert(1)}>boom</Evil>',
+  '<YouTube id="x" url="javascript:alert(1)" />',
+  "import secret from './secret.js'",
+  '',
+  '```mdx',
+  '<Callout>inside code, untouched</Callout>',
+  '```',
+  ''
+].join('\n');
+
+check('allowlist has all 12 components', () => {
+  assert.deepEqual(InkForge.COMPONENTS.map((c) => c.name),
+    ['Callout', 'YouTube', 'Spotify', 'Tweet', 'CodePen', 'Mermaid', 'Image', 'Table', 'Calendar', 'Chart', 'Quiz', 'Timeline']);
+});
+
+check('preview renders cards, never executes unknown JSX / directives', () => {
+  const html = InkForge.transformMdx(doc);
+  assert.match(html, /mdx-card--youtube/);
+  assert.match(html, /md-callout--tip/);
+  assert.match(html, /mdx-w-100/);
+  assert.match(html, /mdx-placeholder/);
+  assert.match(html, /&lt;Evil&gt;/);
+  assert.doesNotMatch(html, /onClick|alert\(1\)|javascript:/);
+  assert.doesNotMatch(html, /<iframe|<script/);
+  assert.match(html, /<Callout>inside code, untouched<\/Callout>/); // fenced code untouched
+});
+
+check('expression props are dropped, not evaluated', () => {
+  const html = InkForge.transformMdx('<Chart data={globalThis.pwned = 1} />');
+  assert.doesNotMatch(html, /pwned/);
+  assert.equal(globalThis.pwned, undefined);
+});
+
+check('embeds list extracts portfolio embeds only', () => {
+  const embeds = InkForge.collectEmbeds(doc);
+  assert.deepEqual(embeds.map((e) => e.type), ['youtube', 'spotify', 'tweet', 'codepen', 'mermaid', 'image']);
+  assert.equal(embeds[0].url, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+});
+
+check('markdown-safe export converts components, drops unknown JSX', () => {
+  const md = InkForge.toMarkdownSafe(doc);
+  assert.match(md, /> \[!TIP\]/);
+  assert.match(md, /\[Talk\]\(https:\/\/www\.youtube\.com\/watch\?v=dQw4w9WgXcQ\)/);
+  assert.match(md, /```mermaid/);
+  assert.match(md, /!\[Diagram\]\(https:\/\/example\.com\/a\.png\)/);
+  const live = md.replace(/<!--[\s\S]*?-->/g, '').replace(/```[\s\S]*?```/g, '');
+  assert.doesNotMatch(live, /<Evil|<YouTube|<Callout/);
+});
+
+check('portfolio export: frontmatter + .md/.mdx filenames', () => {
+  const out = InkForge.buildPortfolioExport(doc, 'spring-notes.mdx');
+  assert.equal(out.fileNameMdx, 'spring-notes.mdx');
+  assert.equal(out.fileNameMd, 'spring-notes.md');
+  assert.equal(out.frontmatter.title, 'Spring Notes');
+  assert.deepEqual(out.frontmatter.tags, ['java', 'spring']);
+  assert.equal(out.embeds.length, 6);
+  assert.match(out.mdx, /^---\ntitle: "Spring Notes"/);
+  assert.match(out.mdx, /embeds:\n {2}- type: "youtube"/);
+  assert.match(out.markdown, /> \[!TIP\]/);
+  JSON.parse(out.frontmatterJson);
+  JSON.parse(out.embedsJson);
+});
+
+check('frontmatter defaults derived when missing', () => {
+  const out = InkForge.buildPortfolioExport('# Hello World\n\nFirst para here.', 'x.md');
+  assert.equal(out.frontmatter.title, 'Hello World');
+  assert.equal(out.frontmatter.slug, 'hello-world');
+  assert.equal(out.frontmatter.type, 'blog');
+  assert.match(out.frontmatter.excerpt, /First para/);
+});
+
+console.log(`\n${passed}/7 InkForge checks passed`);

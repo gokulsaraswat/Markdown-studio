@@ -1,6 +1,6 @@
-# Markdown Studio — Patch 9 Web Deployment and Reliability
+# InkForge — MDX Atelier
 
-Markdown Studio is a local-first markdown workspace with a **left editor**, **right preview**, grouped menus, exports, writing modes, templates, snapshots, and a calmer laptop-friendly UI.
+InkForge (repo slug `Markdown-studio`, appId `studio` — unchanged) is a local-first Markdown + MDX workspace with a **left editor**, **right preview**, grouped menus, exports, writing modes, templates, snapshots, and a calmer laptop-friendly UI.
 
 Patch 9 keeps the existing writing workflow, but adds the next step you asked for:
 
@@ -131,14 +131,23 @@ Use it for:
 7. Confirm the label changes make sense for your browser.
 8. Serve the folder and confirm `manifest.webmanifest` and `service-worker.js` both load.
 
+## InkForge MDX layer (2026-12-31)
+
+- Open/save `.md` and `.mdx` (native pickers + upload/download fallback).
+- **Insert** menu + slash items for allowlisted MDX components: Callout, YouTube, Spotify, Tweet/X,
+  CodePen, Mermaid, Image, Table, Calendar, Chart, Quiz, Timeline. Preview renders them as static
+  cards; unknown JSX / `import` / `export` / expression props become labelled placeholders and are
+  never executed (no iframes; DOMPurify still sanitizes all preview HTML). Logic: `js/inkforge.js`,
+  styles: `styles/inkforge.css`, checks: `node tests/inkforge.test.mjs`.
+- **Export for Portfolio**: download `<slug>.mdx` (frontmatter + MDX) or `<slug>.md` (Markdown-safe
+  conversion), copy frontmatter JSON and the embeds list for the portfolio admin. No tokens, no upload.
+- Dark soft-green UI, glass navigation/overlays, icon-first actions; phone = single column + bottom
+  bar (Edit/Preview/Insert/Portfolio), tablet = split, laptop = outline/editor/preview three panes.
+
 ## Agent patch files
 
-This project now includes:
-- `PATCH_9_AGENT_GUIDE.md`
-- `PATCH_9_DIFF.txt`
-- `PATCH_9_MANIFEST.txt`
-- `GITHUB_PAGES_DEPLOYMENT.md`
-- `FINAL_QA_CHECKLIST.md`
+Historical guides live in `docs/patches/` (`PATCH_2_AGENT_GUIDE.md` … `PATCH_9_AGENT_GUIDE.md`);
+see also `GITHUB_PAGES_DEPLOYMENT.md` and `FINAL_QA_CHECKLIST.md`.
 
 ## Notes
 

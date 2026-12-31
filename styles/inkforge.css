@@ -1,0 +1,308 @@
+/* InkForge — MDX Atelier: dark soft-green, glass only on nav/overlays,
+   content solid and calm, icon-first with micro-labels.
+   Loaded after app.css; overrides tokens + adds MDX cards, dock, sheets. */
+
+:root {
+  --accent: #059669;
+  --accent-strong: #047857;
+  --inkforge-green: #10b981;
+  --inkforge-green-soft: rgba(16, 185, 129, 0.12);
+  --inkforge-glass: rgba(255, 255, 255, 0.66);
+  --inkforge-glass-border: rgba(16, 185, 129, 0.22);
+}
+
+.dark {
+  --app-bg:
+    radial-gradient(circle at top left, rgba(16, 185, 129, 0.14), transparent 26%),
+    radial-gradient(circle at top right, rgba(45, 212, 191, 0.08), transparent 22%),
+    linear-gradient(180deg, #04120c 0%, #071a12 100%);
+  --frame-bg: rgba(6, 24, 17, 0.78);
+  --frame-header: rgba(8, 32, 22, 0.72);
+  --pane-bg: rgba(9, 30, 21, 0.92);
+  --pane-muted: rgba(9, 30, 21, 0.78);
+  --preview-bg: rgba(5, 20, 14, 0.9);
+  --border-soft: rgba(52, 120, 92, 0.4);
+  --border-strong: rgba(74, 160, 122, 0.55);
+  --text-strong: #ecfdf5;
+  --text-base: #c8e6d5;
+  --text-muted: #8fb8a4;
+  --accent: #34d399;
+  --accent-strong: #6ee7b7;
+  --inkforge-glass: rgba(7, 28, 19, 0.66);
+  --inkforge-glass-border: rgba(52, 211, 153, 0.24);
+}
+
+/* Glass navigation / overlays only */
+.app-topbar,
+.toolbar-menubar,
+.app-statusbar,
+.inkforge-dock,
+.inkforge-sheet {
+  background: var(--inkforge-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: blur(18px) saturate(1.3);
+  border-color: var(--inkforge-glass-border);
+}
+.brand-logo {
+  background: linear-gradient(135deg, #059669 0%, #34d399 100%);
+  color: #ecfdf5;
+}
+.app-btn--primary {
+  background: linear-gradient(135deg, #059669, #10b981);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #ecfdf5;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- MDX preview cards ---------- */
+.markdown-body .mdx-card {
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  background: var(--pane-muted);
+  padding: 0.9rem 1rem;
+  margin: 1rem 0;
+}
+.markdown-body .mdx-card__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.markdown-body .mdx-card__icon { font-size: 1.05rem; }
+.markdown-body .mdx-card__kind {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+  background: var(--inkforge-green-soft);
+  border-radius: 999px;
+  padding: 0.18rem 0.55rem;
+}
+.markdown-body .mdx-card__title { color: var(--text-strong); }
+.markdown-body .mdx-card__link { margin-left: auto; font-size: 0.85rem; color: var(--accent-strong); }
+.markdown-body .mdx-card__body { margin-top: 0.6rem; color: var(--text-base); }
+.markdown-body .mdx-card__url { word-break: break-all; font-size: 0.85rem; color: var(--text-muted); }
+.markdown-body .mdx-card__img { max-width: 100%; border-radius: 12px; display: block; }
+.markdown-body .mdx-card__caption { display: block; margin-top: 0.4rem; font-size: 0.85rem; color: var(--text-muted); }
+.markdown-body .mdx-card__code { overflow-x: auto; font-size: 0.85rem; }
+.markdown-body .mdx-card__date { font-weight: 700; color: var(--accent-strong); }
+.markdown-body .mdx-card__muted { color: var(--text-muted); }
+.markdown-body .mdx-callout { margin: 1rem 0; }
+.markdown-body .mdx-placeholder {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  border: 1px dashed var(--border-strong);
+  border-radius: 14px;
+  padding: 0.8rem 1rem;
+  margin: 1rem 0;
+  color: var(--text-muted);
+  background: var(--pane-muted);
+  font-size: 0.92rem;
+}
+.markdown-body .mdx-placeholder__detail { word-break: break-word; }
+.markdown-body .mdx-chart__row {
+  display: grid;
+  grid-template-columns: minmax(64px, 28%) 1fr auto;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.35rem 0;
+}
+.markdown-body .mdx-chart__track {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--inkforge-green-soft);
+  overflow: hidden;
+}
+.markdown-body .mdx-chart__bar {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #059669, #34d399);
+}
+.markdown-body .mdx-w-0 { width: 0; } .markdown-body .mdx-w-5 { width: 5%; }
+.markdown-body .mdx-w-10 { width: 10%; } .markdown-body .mdx-w-15 { width: 15%; }
+.markdown-body .mdx-w-20 { width: 20%; } .markdown-body .mdx-w-25 { width: 25%; }
+.markdown-body .mdx-w-30 { width: 30%; } .markdown-body .mdx-w-35 { width: 35%; }
+.markdown-body .mdx-w-40 { width: 40%; } .markdown-body .mdx-w-45 { width: 45%; }
+.markdown-body .mdx-w-50 { width: 50%; } .markdown-body .mdx-w-55 { width: 55%; }
+.markdown-body .mdx-w-60 { width: 60%; } .markdown-body .mdx-w-65 { width: 65%; }
+.markdown-body .mdx-w-70 { width: 70%; } .markdown-body .mdx-w-75 { width: 75%; }
+.markdown-body .mdx-w-80 { width: 80%; } .markdown-body .mdx-w-85 { width: 85%; }
+.markdown-body .mdx-w-90 { width: 90%; } .markdown-body .mdx-w-95 { width: 95%; }
+.markdown-body .mdx-w-100 { width: 100%; }
+.markdown-body .mdx-quiz__q { font-weight: 600; color: var(--text-strong); }
+.markdown-body .mdx-timeline { list-style: none; padding-left: 0.4rem; }
+.markdown-body .mdx-timeline li {
+  border-left: 2px solid var(--inkforge-green);
+  padding: 0.25rem 0 0.25rem 0.9rem;
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+/* ---------- Insert / export sheets ---------- */
+.inkforge-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px 12px;
+  background: rgba(2, 18, 12, 0.45);
+  overflow-y: auto;
+}
+.inkforge-sheet {
+  width: min(760px, 100%);
+  border: 1px solid var(--inkforge-glass-border);
+  border-radius: 22px;
+  box-shadow: var(--shadow-app);
+  color: var(--text-base);
+}
+.inkforge-sheet__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px 8px;
+}
+.inkforge-sheet__title { margin: 0; color: var(--text-strong); font-size: 1.1rem; }
+.inkforge-sheet__subtitle { margin: 4px 0 0; color: var(--text-muted); font-size: 0.88rem; }
+.inkforge-sheet__body { padding: 10px 18px 18px; }
+.inkforge-insert-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+.inkforge-insert-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  text-align: left;
+  min-height: 56px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border-soft);
+  background: var(--pane-bg);
+  color: var(--text-base);
+}
+.inkforge-insert-item:hover { border-color: var(--accent); background: var(--inkforge-green-soft); }
+.inkforge-insert-item__icon { font-size: 1.2rem; line-height: 1.2; }
+.inkforge-insert-item__text { display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; }
+.inkforge-insert-item__text strong { color: var(--text-strong); font-size: 0.95rem; }
+.inkforge-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.inkforge-btn {
+  min-height: 44px;
+  padding: 0.55rem 0.95rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--pane-bg);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.inkforge-btn--primary {
+  background: linear-gradient(135deg, #059669, #10b981);
+  color: #ecfdf5;
+  border-color: rgba(52, 211, 153, 0.5);
+}
+.inkforge-btn--ghost { min-height: 40px; }
+.inkforge-export-section h4 { margin: 14px 0 6px; color: var(--text-strong); }
+.inkforge-export-pre {
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-soft);
+  background: var(--preview-bg);
+  color: var(--text-base);
+  font-size: 0.82rem;
+  overflow: auto;
+  max-height: 260px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ---------- Phone dock (hidden above phone width) ---------- */
+.inkforge-dock { display: none; }
+
+/* ---------- Responsive panes ---------- */
+/* Laptop: three panes when the outline/utility sidebar is open
+   (outline | editor | preview); split otherwise. */
+@media (min-width: 1281px) {
+  .workspace-wrap { display: flex; gap: 12px; }
+  .workspace-grid { flex: 1 1 auto; min-width: 0; }
+  .utility-sidebar-layer {
+    position: static;
+    flex: 0 0 300px;
+    min-height: 0;
+  }
+  .utility-sidebar-backdrop { display: none; }
+  .utility-sidebar {
+    position: static;
+    width: 300px;
+    height: 100%;
+    max-height: 100%;
+    border-radius: 22px;
+  }
+}
+
+/* Tablet / iPad: even split, outline as overlay sheet. */
+@media (min-width: 761px) and (max-width: 1280px) {
+  .workspace-grid:not(.is-editor-only) {
+    grid-template-columns: minmax(0, 1fr) 8px minmax(0, 1fr) !important;
+  }
+  .utility-sidebar { width: min(360px, 85vw); }
+}
+
+/* Phone: single column + glass bottom bar, 44px targets, icon-first. */
+@media (max-width: 760px) {
+  .app-shell { padding: 0; }
+  .app-frame { height: 100dvh; border-radius: 0; }
+  .workspace-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .workspace-grid .drag-divider { display: none; }
+  .workspace-grid .pane--preview { display: none; }
+  body.inkforge-show-preview .workspace-grid .pane--editor { display: none; }
+  body.inkforge-show-preview .workspace-grid .pane--preview { display: flex; }
+  .workspace-wrap { padding-bottom: 84px; }
+  .app-statusbar { display: none; }
+  .topbar-actions .app-btn { min-width: 44px; min-height: 44px; justify-content: center; }
+  .topbar-actions .app-btn span:last-child { display: none; }
+  .inkforge-dock {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    z-index: 110;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 6px;
+    border: 1px solid var(--inkforge-glass-border);
+    border-radius: 20px;
+    box-shadow: var(--shadow-app);
+  }
+  .inkforge-dock__btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-height: 52px;
+    padding: 6px 2px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: var(--text-muted);
+  }
+  .inkforge-dock__btn.is-active { background: var(--inkforge-green-soft); color: var(--accent-strong); }
+  .inkforge-dock__icon { font-size: 1.15rem; line-height: 1.1; }
+  .inkforge-dock__label { font-size: 0.68rem; font-weight: 600; }
+  .inkforge-insert-grid { grid-template-columns: 1fr 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inkforge-sheet, .inkforge-dock, .mdx-card { transition: none !important; animation: none !important; }
+}

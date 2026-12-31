@@ -64,7 +64,7 @@
   ];
 
   var DEFAULT_MARKDOWN = [
-    '# Markdown Studio Local',
+    '# InkForge',
     '',
     'The **final polished build** keeps everything local while combining split editing, exports, templates, snapshots, style studio, and a new settings center into one laptop-friendly workspace.',
     '',
@@ -781,7 +781,7 @@
         title: 'Insert code block',
         description: 'Choose a language and add a starter snippet for syntax-highlighted preview blocks.',
         language: 'js',
-        snippet: 'console.log("Hello, Markdown Studio");'
+        snippet: 'console.log("Hello, InkForge");'
       };
     }
     if (type === 'table') {
@@ -798,7 +798,7 @@
       return {
         type: 'callout',
         title: 'Insert callout',
-        description: 'Add a note, tip, warning, or important callout using Markdown Studio callout styling.',
+        description: 'Add a note, tip, warning, or important callout using InkForge callout styling.',
         tone: 'NOTE',
         heading: 'Note',
         body: 'Add a short message here.'
@@ -971,7 +971,7 @@
     var appProps = [
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
       '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">',
-      '<Application>Markdown Studio Local</Application>',
+      '<Application>InkForge</Application>',
       '<DocSecurity>0</DocSecurity>',
       '<ScaleCrop>false</ScaleCrop>',
       '<Company></Company>',
@@ -985,8 +985,8 @@
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
       '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">',
       '<dc:title>' + escapeHtml(safeTitle) + '</dc:title>',
-      '<dc:creator>Markdown Studio Local</dc:creator>',
-      '<cp:lastModifiedBy>Markdown Studio Local</cp:lastModifiedBy>',
+      '<dc:creator>InkForge</dc:creator>',
+      '<cp:lastModifiedBy>InkForge</cp:lastModifiedBy>',
       '<dcterms:created xsi:type="dcterms:W3CDTF">' + timestamp + '</dcterms:created>',
       '<dcterms:modified xsi:type="dcterms:W3CDTF">' + timestamp + '</dcterms:modified>',
       '</cp:coreProperties>'
@@ -1023,10 +1023,11 @@
   function renderMarkdown(markdown) {
     try {
       var html = '';
+      var source = window.InkForge ? window.InkForge.transformMdx(markdown || '') : (markdown || '');
       if (marked.parse) {
-        html = marked.parse(markdown || '');
+        html = marked.parse(source);
       } else if (marked.marked) {
-        html = marked.marked(markdown || '');
+        html = marked.marked(source);
       } else {
         html = '<p>Markdown parser not available.</p>';
       }
@@ -1131,7 +1132,7 @@
     return e('input', {
       ref: props.fileInputRef,
       type: 'file',
-      accept: '.md,.markdown,.txt,text/markdown,text/plain',
+      accept: '.md,.mdx,.markdown,.txt,text/markdown,text/plain',
       className: 'hidden',
       onChange: props.onChange
     });
@@ -3231,9 +3232,9 @@
         multiple: false,
         types: [
           {
-            description: 'Markdown files',
+            description: 'Markdown / MDX files',
             accept: {
-              'text/markdown': ['.md', '.markdown'],
+              'text/markdown': ['.md', '.mdx', '.markdown'],
               'text/plain': ['.txt']
             }
           }
@@ -3305,9 +3306,9 @@
             suggestedName: this.state.fileName || 'document.md',
             types: [
               {
-                description: 'Markdown files',
+                description: 'Markdown / MDX files',
                 accept: {
-                  'text/markdown': ['.md', '.markdown'],
+                  'text/markdown': ['.md', '.mdx', '.markdown'],
                   'text/plain': ['.txt']
                 }
               }
@@ -3456,7 +3457,7 @@
             e('h1', {
               key: 'title',
               className: 'brand-title'
-            }, 'Markdown Studio Local'),
+            }, 'InkForge'),
             e(StatusChip, {
               key: 'mode',
               tone: this.state.isFsApiAvailable ? 'success' : 'warning'
@@ -4136,7 +4137,7 @@
         className: 'composer-textarea custom-scroll',
         rows: 6,
         placeholder: 'Add the callout message here...'
-      }), 'Rendered callouts use Markdown Studio styling in the live preview and exported HTML.'));
+      }), 'Rendered callouts use InkForge styling in the live preview and exported HTML.'));
     } else {
       bodyNodes.push(renderField('format', 'Insert format', e('select', {
         key: 'control',
@@ -4401,6 +4402,32 @@
         e(StatusChip, { key: 'tasks', tone: 'accent' }, this.state.insights.tasksTotal ? (this.state.insights.tasksDone + ' / ' + this.state.insights.tasksTotal + ' tasks complete') : ((this.state.insights.tables || 0) + ' tables · ' + (this.state.insights.codeBlocks || 0) + ' code blocks'))
       ])
     ]);
+  };
+
+  /* ===== InkForge: MDX insert menu + Export for Portfolio ===== */
+  MarkdownStudioApp.prototype.openInkForgeInsert = function () {
+    var self = this;
+    if (!window.InkForge) { return; }
+    window.InkForge.openInsertMenu(function (snippet) {
+      var editor = self.editorRef;
+      var start = editor && typeof editor.selectionStart === 'number' ? editor.selectionStart : self.state.markdown.length;
+      var end = editor && typeof editor.selectionEnd === 'number' ? editor.selectionEnd : start;
+      if (typeof self.patch7ReplaceRange === 'function') {
+        self.patch7ReplaceRange(start, end, snippet + '\n', snippet.length + 1, snippet.length + 1);
+      } else {
+        self.updateMarkdown(self.state.markdown.slice(0, start) + snippet + '\n' + self.state.markdown.slice(end));
+      }
+    });
+  };
+
+  MarkdownStudioApp.prototype.openInkForgePortfolio = function () {
+    var self = this;
+    if (!window.InkForge) { return; }
+    window.InkForge.openPortfolioExport({
+      source: this.state.markdown,
+      fileName: this.state.fileName || 'untitled.md',
+      onToast: function (message, tone) { self.showToast(message, tone); }
+    });
   };
 
   MarkdownStudioApp.prototype.render = function () {
@@ -4778,6 +4805,7 @@
 
   function renderMarkdownPatch4(markdown) {
     var parsed = patch4ParseFrontmatter(markdown);
+    parsed = { body: window.InkForge ? window.InkForge.transformMdx(parsed.body || '') : parsed.body };
     try {
       var html = '';
       if (marked.parse) {
@@ -6328,7 +6356,7 @@
   }
 
   function patch5BuildShortcutCheatSheet() {
-    var lines = ['Markdown Studio Local — keyboard shortcut cheat sheet', ''];
+    var lines = ['InkForge — keyboard shortcut cheat sheet', ''];
     SHORTCUT_GROUPS.forEach(function (group) {
       lines.push(group.title);
       group.items.forEach(function (item) {
@@ -7122,7 +7150,7 @@
         e('div', { key: 'logo', className: 'brand-logo' }, 'M'),
         e('div', { key: 'copy', className: 'brand-copy' }, [
           e('div', { key: 'titleRow', className: 'brand-title-row' }, [
-            e('h1', { key: 'title', className: 'brand-title' }, 'Markdown Studio Local'),
+            e('h1', { key: 'title', className: 'brand-title' }, 'InkForge'),
             e(StatusChip, { key: 'version', tone: 'accent' }, PATCH5_VERSION_LABEL),
             e(StatusChip, {
               key: 'mode',
@@ -7146,6 +7174,8 @@
         e(ActionButton, { key: 'new', onClick: this.handleNewDocument, label: 'New', compact: true, icon: '＋', title: 'Create a new markdown document (Ctrl/Cmd + N)' }),
         e(ActionButton, { key: 'open', onClick: this.handleOpenFile, label: 'Open', compact: true, icon: '↥', title: 'Open a markdown file (Ctrl/Cmd + O)' }),
         e(ActionButton, { key: 'save', onClick: this.handleSaveFile, label: 'Save', compact: true, primary: true, icon: '💾', title: 'Save current document (Ctrl/Cmd + S)' }),
+        e(ActionButton, { key: 'insertMdx', onClick: this.openInkForgeInsert, label: 'Insert', compact: true, icon: '＋', title: 'Insert an allowlisted MDX component (Callout, YouTube, Chart, Quiz…)' }),
+        e(ActionButton, { key: 'portfolio', onClick: this.openInkForgePortfolio, label: 'Portfolio', compact: true, icon: '⇪', title: 'Export for Portfolio (.md / .mdx + frontmatter + embeds)' }),
         e(ActionButton, { key: 'palette', onClick: this.openCommandPalette, label: 'Palette', compact: true, icon: '⌘', title: 'Open command palette (Ctrl/Cmd + P)' }),
         e(ActionButton, { key: 'guide', onClick: this.openWelcomeModal.bind(this), label: 'Guide', compact: true, icon: '➜', title: 'Open the quick start guide' }),
         e(ActionButton, { key: 'shortcuts', onClick: this.openShortcuts, label: 'Shortcuts', compact: true, icon: '⌨', title: 'Open keyboard shortcuts help (F1)' }),
@@ -7300,7 +7330,7 @@
   }].concat(PATCH6_PREVIOUS_RELEASE_SECTIONS);
 
   DEFAULT_MARKDOWN = [
-    '# Markdown Studio Local',
+    '# InkForge',
     '',
     'Patch 6 redesigns the workspace around **writing space first**. The header is compact, tool groups open on demand, and the split handle now explains itself while you drag.',
     '',
@@ -8018,7 +8048,7 @@
             className: cx('topbar-doc-anchor', this.state.documentMenuOpen ? 'is-active' : ''),
             title: 'Open document details, save state, and quick actions'
           }, [
-            e('span', { key: 'logo', className: 'brand-logo brand-logo--mini', 'aria-hidden': 'true' }, 'M'),
+            e('span', { key: 'logo', className: 'brand-logo brand-logo--mini', 'aria-hidden': 'true', title: 'InkForge — MDX Atelier' }, 'IF'),
             e('span', { key: 'indicator', className: cx('save-indicator', this.state.dirty ? 'is-dirty' : 'is-clean') }),
             e('div', { key: 'copy', className: 'topbar-doc-copy' }, [
               e('div', { key: 'titleRow', className: 'topbar-doc-title-row' }, [
@@ -8542,7 +8572,7 @@
   }].concat(PATCH7_PREVIOUS_RELEASE_SECTIONS);
 
   DEFAULT_MARKDOWN = [
-    '# Markdown Studio Local',
+    '# InkForge',
     '',
     'Patch 7 turns the editor into a more **writing-first workspace**. Use slash commands, contextual selection actions, clipboard image paste, and writing modes to stay focused with less toolbar hunting.',
     '',
@@ -8900,7 +8930,18 @@
           });
         }
       }
-    ];
+    ].concat((window.InkForge ? window.InkForge.COMPONENTS : []).map(function (component) {
+      return {
+        id: 'mdx-' + component.name.toLowerCase(),
+        icon: component.icon,
+        label: component.label + ' (MDX)',
+        description: component.description + ' — inserts <' + component.name + '> JSX.',
+        keywords: 'mdx component embed ' + component.name.toLowerCase() + ' ' + component.label.toLowerCase(),
+        run: function (context) {
+          context.app.patch7ReplaceRange(context.start, context.end, component.snippet + '\n', component.snippet.length + 1, component.snippet.length + 1);
+        }
+      };
+    }));
   }
 
   function Patch7SelectionAction(props) {
@@ -10102,7 +10143,7 @@
   }].concat(PATCH5_RELEASE_SECTIONS && PATCH5_RELEASE_SECTIONS.slice ? PATCH5_RELEASE_SECTIONS.slice() : (PATCH5_RELEASE_SECTIONS || []));
 
   DEFAULT_MARKDOWN = [
-    '# Markdown Studio Local',
+    '# InkForge',
     '',
     'This refined build keeps the **editor on the left** and the **preview on the right**, while reducing permanent chrome so a laptop screen can stay focused on writing.',
     '',
@@ -10927,7 +10968,7 @@
   function patch9CreateWorkspacePackage(app, source, includeMarkdown) {
     return {
       schema: 1,
-      app: 'Markdown Studio',
+      app: 'InkForge — MDX Atelier',
       version: PATCH9_VERSION_LABEL,
       source: source || 'browser-backup',
       exportedAt: new Date().toISOString(),
@@ -10945,7 +10986,7 @@
     if (typeof raw.markdown === 'string' || raw.fileName || raw.recentDocuments) {
       return {
         schema: 1,
-        app: 'Markdown Studio',
+        app: 'InkForge — MDX Atelier',
         version: PATCH9_VERSION_LABEL,
         source: 'legacy-import',
         exportedAt: raw.exportedAt || new Date().toISOString(),
@@ -11193,7 +11234,7 @@
       e('div', { key: 'header', className: 'modal-card__header modal-card__header--welcome' }, [
         e('div', { key: 'copy' }, [
           e('div', { key: 'eyebrow', className: 'welcome-eyebrow' }, 'Welcome'),
-          e('h3', { key: 'title', className: 'modal-card__title welcome-title' }, 'Markdown Studio'),
+          e('h3', { key: 'title', className: 'modal-card__title welcome-title' }, 'InkForge — MDX Atelier'),
           e('p', { key: 'subtitle', className: 'modal-card__subtitle welcome-subtitle' }, 'Write locally, deploy as a static web app later, and keep the workflow the same. The editor still favors the left pane, the preview still stays on the right, and deeper actions stay behind focused menus.')
         ]),
         e(ActionButton, {
@@ -11505,6 +11546,13 @@
       return;
     }
     this._patch9Bootstrapped = true;
+    window.InkForgeActions = {
+      insert: function () { self.openInkForgeInsert(); },
+      portfolio: function () { self.openInkForgePortfolio(); }
+    };
+    if (window.innerWidth >= 1281 && !this.state.zenMode) {
+      this.setState({ utilitySidebarOpen: true, utilitySidebarTab: 'outline' });
+    }
 
     this.setState({
       webModeOpen: false,
@@ -11536,7 +11584,7 @@
     this._patch9InstalledHandler = function () {
       self.deferredInstallPrompt = null;
       self.setState({ installPromptReady: false, installed: true });
-      self.showToast('Markdown Studio installed.', 'success');
+      self.showToast('InkForge installed.', 'success');
     };
 
     window.addEventListener('online', this._patch9OnlineHandler);
@@ -11593,6 +11641,8 @@
       { id: 'importWorkspaceBackup', group: 'Workspace', title: 'Import workspace backup', subtitle: 'Restore a JSON backup export', keywords: 'backup import restore json workspace', run: function () { self.importWorkspaceBackup(); } },
       { id: 'restoreBrowserBackup', group: 'Workspace', title: 'Restore browser backup', subtitle: 'Reload the latest IndexedDB workspace copy', keywords: 'browser backup indexeddb restore', run: function () { self.restoreBrowserBackup(); } },
       { id: 'requestPersistentStorage', group: 'Workspace', title: 'Request persistent storage', subtitle: 'Ask the browser to reduce storage eviction risk', keywords: 'persistent storage offline cache', run: function () { self.requestPersistentStorage(); } },
+      { id: 'inkforgeInsert', group: 'MDX', title: 'Insert MDX component', subtitle: 'Callout, YouTube, Spotify, Tweet, CodePen, Mermaid, Image, Table, Calendar, Chart, Quiz, Timeline', keywords: 'mdx insert component embed callout youtube chart quiz', run: function () { self.openInkForgeInsert(); } },
+      { id: 'inkforgePortfolio', group: 'MDX', title: 'Export for Portfolio', subtitle: 'Download .md / .mdx and copy frontmatter + embeds for the portfolio admin', keywords: 'portfolio export mdx frontmatter embeds publish', run: function () { self.openInkForgePortfolio(); } },
       { id: 'installApp', group: 'Workspace', title: 'Install app', subtitle: 'Install the editor when the browser exposes the prompt', keywords: 'install pwa standalone web app', run: function () { self.installWebApp(); } }
     ]);
   };
@@ -11610,7 +11660,7 @@
           {
             description: 'Markdown files',
             accept: {
-              'text/markdown': ['.md', '.markdown'],
+              'text/markdown': ['.md', '.mdx', '.markdown'],
               'text/plain': ['.txt']
             }
           }
@@ -11648,7 +11698,7 @@
               {
                 description: 'Markdown files',
                 accept: {
-                  'text/markdown': ['.md', '.markdown'],
+                  'text/markdown': ['.md', '.mdx', '.markdown'],
                   'text/plain': ['.txt']
                 }
               }

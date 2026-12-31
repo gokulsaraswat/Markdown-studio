@@ -3,6 +3,19 @@
 Master status of all repos: platform/docs/WORKLOG.md (see docs/PLATFORM-DOCS.md). Update this file after every step.
 
 ## Current state
+- 2026-12-31 InkForge — MDX Atelier (display name only; repo slug `Markdown-studio`, appId `studio`,
+  storage keys unchanged): `.md`/`.mdx` open/save; allowlisted MDX components (Callout, YouTube, Spotify,
+  Tweet, CodePen, Mermaid, Image, Table, Calendar, Chart, Quiz, Timeline) via Insert menu, slash items
+  and command palette, previewed as static cards — unknown JSX/import/export/expression props are
+  placeholders, never executed, no iframes, DOMPurify unchanged as final sanitizer. Export-for-Portfolio
+  downloads `<slug>.mdx`/`<slug>.md` (Markdown-safe) and copies frontmatter JSON + embeds list (no tokens,
+  no upload; portfolio admin paste is the staged push flow). Dark soft-green, glass nav/overlays,
+  icon-first; phone single-column + bottom bar, tablet split, laptop outline/editor/preview three panes.
+  New `js/inkforge.js` + `styles/inkforge.css` (SW cache v12, 25 shell files); README dead
+  PATCH_9_DIFF/MANIFEST refs removed (MDS-D-005 narrowed). Verified: `node --check` app/inkforge/auth/SW,
+  `node tests/inkforge.test.mjs` 7/7, marked-pipeline card render in node. NOT run: smoke walk
+  (no Chrome/puppeteer-core in this environment) — fingerprint will differ intentionally (title, +12 slash
+  items, +2 commands, precache count); re-run walk + refresh baseline on a Chrome machine before release.
 Static vanilla JS app (React 16 UMD, no build step) deployed from `main` root to GitHub Pages:
 https://gokulsaraswat.github.io/Markdown-studio/. Upgrade run phase A (inventory, kit fixes, smoke walk, baseline) done 2026-11-25.
 Markdown Studio program (plan: workspace-root MARKDOWN-STUDIO-PLAN.md): Phase 0 DONE 2026-11-25 (security + a11y).

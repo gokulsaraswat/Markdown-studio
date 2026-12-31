@@ -54,7 +54,8 @@ dialogs and answers the word-goal prompt with 500.
 | Undo / redo history (own stack) | walk:`key.Ctrl+Z`, `key.Ctrl+Y`, `key.Ctrl+Shift+Z` |
 | Find and replace bar (Enter next, Shift+Enter previous, Enter in replace field replaces, Esc closes) | walk:`key.Ctrl+F`, `key.Escape.find` |
 | Selection toolbar (contextual formatting on selection) | select text, toolbar appears |
-| Slash menu (type `/`; arrows, Enter/Tab run, Esc closes), 14 items: heading1, heading2, bullet, task, quote, checklist, meeting, review, code, table, image, gif, callout, datetime | walk:`slash.open`, `slash.escape`, `slash.enterInserts`; fingerprint `slash` list |
+| Slash menu (type `/`; arrows, Enter/Tab run, Esc closes), 14 base items + 12 MDX items (mdx-callout … mdx-timeline, InkForge 2026-12-31) | walk:`slash.open`, `slash.escape`, `slash.enterInserts`; fingerprint `slash` list (baseline refresh pending — see WORKLOG) |
+| InkForge MDX: `.md`/`.mdx` open/save; Insert menu + palette `inkforgeInsert`/`inkforgePortfolio`; allowlisted components render as cards, unknown JSX placeholder (never executed); Export-for-Portfolio .md/.mdx + frontmatter JSON + embeds | `node tests/inkforge.test.mjs` 7/7; manual insert/export |
 | Typewriter mode, paragraph focus, spellcheck toggle, word goal | walk:`key.Alt+Shift+T/P/S/G` |
 | Clipboard image paste and drag-and-drop image embed (data URL) | paste a screenshot into the editor |
 | Zen mode, focus mode, preview hide/show | walk:`key.Ctrl+/`, `key.Ctrl+.`; palette `togglePreview` |
@@ -90,7 +91,7 @@ Global handler `handleKeyDown` (window keydown) unless noted. Ctrl = Ctrl on Win
 | Ctrl+V (editor) | Paste; images become embeds | manual paste |
 | Double-click divider | Reset split | manual |
 
-## Command palette (49 commands; ids frozen; walk fingerprint `commands`)
+## Command palette (51 commands incl. InkForge `inkforgeInsert`, `inkforgePortfolio`; ids frozen; walk fingerprint `commands`)
 File: `new`, `open`, `save`, `saveAs`. Export: `exportTxt`, `exportHtml`, `exportPdf`, `exportDocx`.
 View: `togglePreview`, `toggleZen`, `toggleFocus`, `patch6-doc-info`, `patch6-split-editor-first`,
 `patch6-split-balanced`, `patch6-split-review`. Sidebar: `outline`, `stats`, `recent`.

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'markdown-studio-shell-v11';
+const CACHE_NAME = 'markdown-studio-shell-v12';
 const APP_SHELL = [
   './',
   'index.html',
@@ -9,6 +9,8 @@ const APP_SHELL = [
   'styles/highlight-light.css',
   'styles/highlight-dark.css',
   'styles/auth.css',
+  'styles/inkforge.css',
+  'js/inkforge.js',
   'js/app.js',
   'js/supabase-config.js',
   'js/auth.js',

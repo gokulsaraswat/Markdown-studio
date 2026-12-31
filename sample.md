@@ -1,4 +1,4 @@
-# Markdown Studio
+# InkForge — MDX Atelier
 
 A local-first markdown workspace that can also be published as a **simple static web app**.
 

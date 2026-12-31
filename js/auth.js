@@ -1,5 +1,5 @@
 /**
- * Markdown Studio sign-in (shared platform contract: Google + GitHub through Supabase, PKCE).
+ * InkForge sign-in (shared platform contract: Google + GitHub through Supabase, PKCE).
  * Self-contained: mounts its own control into the top bar and never touches editor state.
  * Guests keep full use of the editor and its local save; signing in is identity only and
  * files an access request for the "studio" app so admins can approve it.
@@ -183,7 +183,7 @@
   }
 
   function openChooser() {
-    var layer = dialog('Sign in to Markdown Studio', 'Optional. The editor and local saves keep working without an account.',
+    var layer = dialog('Sign in to InkForge', 'Optional. The editor and local saves keep working without an account.',
       '<div class="mds-auth-providers">' + PROVIDERS.map(function (p) {
         return '<button type="button" class="mds-auth-provider" data-provider="' + p.id + '">' + ICONS[p.id] + '<span>Continue with ' + p.label + '</span></button>';
       }).join('') + '</div>' +

@@ -28,11 +28,12 @@ Status: open, doing, blocked, done, dropped. Cross-repo: `needs:` waits on, `blo
 |---|---|---|---|---|---|
 | MDS-D-003 | js/app.js is one 11,966-line IIFE with patch 1-9 prototype overrides | P2 | open | | Split into ES modules only if tests/smoke/walk.mjs fingerprint stays identical |
 | MDS-D-004 | Old vendored libs: React 16.0.0, highlight.js 11.0.1, marked (2022 build) | P2 | open | | No package.json; update with walk + fingerprint check |
-| MDS-D-005 | Stale root docs: README "Patch 9" lists PATCH_9_DIFF.txt / PATCH_9_MANIFEST.txt that do not exist; FINAL_QA_CHECKLIST / GITHUB_PAGES_DEPLOYMENT overlap docs/FEATURES.md | P3 | open | | docs/patches/ holds the guides |
+| MDS-D-005 | FINAL_QA_CHECKLIST / GITHUB_PAGES_DEPLOYMENT overlap docs/FEATURES.md | P3 | open | | README dead PATCH_9_DIFF/MANIFEST refs removed 2026-12-31; overlap docs kept (not verified-dead) |
 
 ## Done (recent)
 | ID | Title | Commit | Date |
 |---|---|---|---|
+| MDS-F-003 | InkForge — MDX Atelier: rebrand (slug/appId/keys unchanged), .md/.mdx editing, allowlisted MDX component insert menu + safe card preview, Export-for-Portfolio (.md/.mdx + frontmatter + embeds), dark soft-green glass-nav icon-first UI, phone/tablet/laptop panes | (this commit) | 2026-12-31 |
 | MDS-B-002 | a11y: preview task checkboxes get `aria-label="Task: <text>"` (postProcessRenderedHtml); HTML/DOCX exports +24 B, baseline updated for that only | (this commit) | 2026-11-25 |
 | MDS-B-003 | a11y: dark `hljs-keyword` #f92672 (3.7:1 on #282c34) -> #ff7aa8 (~5.7:1); light #a626a4 already 5.86:1 | (this commit) | 2026-11-25 |
 | MDS-B-004 | a11y: view switch `role=tablist` -> `role=group` + `aria-pressed` on each button (toggle semantics, same look) | (this commit) | 2026-11-25 |
