@@ -1,6 +1,6 @@
 {
   "id": "./",
-  "name": "InkForge \u2014 MDX Atelier",
+  "name": "InkForge — MDX Atelier",
   "short_name": "InkForge",
   "description": "A local-first Markdown + MDX workspace with safe component cards, live preview, browser backups, and Export for Portfolio.",
   "lang": "en",
@@ -48,6 +48,18 @@
       "sizes": "64x64",
       "type": "image/svg+xml",
       "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "InkForge",
+      "url": "./",
+      "icons": [
+        {
+          "src": "assets/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ]
 }

@@ -4611,19 +4611,73 @@
     this.showToast(mode === 'mdx' ? 'MDX mode — components + Portfolio export on.' : 'MD mode — plain Markdown.', 'success');
   };
   MarkdownStudioApp.prototype.setActivePane = function (pane) {
-    this.setState({ activePane: pane === 'preview' ? 'preview' : 'editor', showPreview: true, zenMode: false });
+    this.setState({ activePane: pane === 'preview' ? 'preview' : 'editor', paneSingle: true, showPreview: true, zenMode: false });
+  };
+  MarkdownStudioApp.prototype.notificationsOn = function () {
+    try { return window.localStorage.getItem('inkforge_notifications') === 'on'; } catch (e) { return false; }
+  };
+  MarkdownStudioApp.prototype.toggleNotifications = function () {
+    var next = !this.notificationsOn();
+    try { window.localStorage.setItem('inkforge_notifications', next ? 'on' : 'off'); } catch (e) { /* private mode */ }
+    this.setState({ notifyOn: next });
+    this.showToast(next ? 'Notifications on ✦' : 'Notifications minimal', 'success');
   };
   MarkdownStudioApp.prototype.handlePaneTouchStart = function (event) {
     var t = event.changedTouches && event.changedTouches[0];
-    this._paneTouchX = t ? t.clientX : null;
+    // Swipes that begin on a horizontally scrollable surface (toolbar,
+    // code, tables, chip rows) belong to that surface, not pane switch.
+    var blocked = event.target && event.target.closest &&
+      event.target.closest('.toolbar-panel, pre, table, .inkforge-blocks, .inkforge-palette-chips, .inkforge-blocks__actions, input, select');
+    this._paneTouch = (!t || blocked || (event.touches && event.touches.length > 1))
+      ? null : { x: t.clientX, y: t.clientY, at: Date.now() };
   };
   MarkdownStudioApp.prototype.handlePaneTouchEnd = function (event) {
     var t = event.changedTouches && event.changedTouches[0];
-    if (!t || this._paneTouchX == null || window.innerWidth > 760) return;
-    var dx = t.clientX - this._paneTouchX;
-    this._paneTouchX = null;
-    if (Math.abs(dx) < 64) return;
+    var start = this._paneTouch;
+    this._paneTouch = null;
+    if (!t || !start || window.innerWidth > 760) return;
+    var dx = t.clientX - start.x;
+    var dy = t.clientY - start.y;
+    // Fast, mostly-horizontal flick only: a diagonal scroll through a
+    // long document must never flip Write/Preview mid-read.
+    if (Math.abs(dx) < 64 || Math.abs(dy) > 48 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    if (Date.now() - start.at > 700) return;
     this.setActivePane(dx < 0 ? 'preview' : 'editor');
+  };
+  MarkdownStudioApp.prototype.handlePaneTouchCancel = function () { this._paneTouch = null; };
+  MarkdownStudioApp.prototype.colourTheme = function () {
+    var id = 'mint';
+    try { id = window.localStorage.getItem('inkforge_colour') || 'mint'; } catch (e) { /* private */ }
+    if (document.documentElement.dataset.colour !== id) document.documentElement.dataset.colour = id;
+    return id;
+  };
+  MarkdownStudioApp.prototype.cycleColourTheme = function () {
+    var themes = (window.InkForge && window.InkForge.COLOUR_THEMES) || [{ id: 'mint', label: 'Mint' }];
+    var next = themes[(themes.findIndex(function (t) { return t.id === this.colourTheme(); }.bind(this)) + 1) % themes.length] || themes[0];
+    try { window.localStorage.setItem('inkforge_colour', next.id); } catch (e) { /* private */ }
+    document.documentElement.dataset.colour = next.id;
+    this.setState({ colourTheme: next.id });
+    this.showToast(next.label + ' theme 🎨', 'success');
+  };
+  MarkdownStudioApp.prototype.uiLang = function () {
+    try { return window.localStorage.getItem('inkforge_lang') || 'en'; } catch (e) { return 'en'; }
+  };
+  MarkdownStudioApp.prototype.cycleLanguage = function () {
+    var langs = (window.InkForge && window.InkForge.LANGUAGES) || [{ code: 'en', label: 'English' }];
+    var cur = this.uiLang();
+    var next = langs[(langs.findIndex(function (l) { return l.code === cur; }) + 1) % langs.length] || langs[0];
+    try { window.localStorage.setItem('inkforge_lang', next.code); } catch (e) { /* private */ }
+    document.documentElement.lang = next.code === 'hinglish' ? 'hi' : next.code;
+    document.documentElement.dir = next.code === 'ar' ? 'rtl' : 'ltr';
+    this.setState({ uiLang: next.code });
+    this.showToast(next.label + ' 🌐', 'success');
+  };
+  MarkdownStudioApp.prototype.startBlogPost = function () {
+    if (!window.InkForge) return;
+    var next = window.InkForge.ensureBlogFrontmatter(this.state.markdown, this.uiLang());
+    if (next !== this.state.markdown) this.updateMarkdown(next);
+    this.setState({ fileName: window.InkForge.modeFileName(this.state.fileName || 'untitled.md', 'md') });
+    this.showToast('Blog draft ready — Portfolio button syncs to Studio ✎', 'success');
   };
   MarkdownStudioApp.prototype.openInkForgeInsert = function () {
     var self = this;
@@ -7182,10 +7236,15 @@
       tone: tone || 'success',
       meta: options && options.meta ? String(options.meta) : ''
     };
-    var duration = options && options.duration ? Number(options.duration) : ((tone === 'error' || tone === 'warning') ? 4200 : 2600);
+    // Ft: notifications default off/minimal — errors always show,
+    // success/info stay one short toast unless the bell is on.
+    var notifyOn = false;
+    try { notifyOn = window.localStorage.getItem('inkforge_notifications') === 'on'; } catch (e) { notifyOn = false; }
+    var minimal = !notifyOn && tone !== 'error' && tone !== 'warning';
+    var duration = options && options.duration ? Number(options.duration) : ((tone === 'error' || tone === 'warning') ? 4200 : (minimal ? 1400 : 2600));
     this.toastTimers = this.toastTimers || {};
     this.setState(function (prevState) {
-      var nextToasts = (prevState.toasts || []).slice(-3);
+      var nextToasts = minimal ? [] : (prevState.toasts || []).slice(-3);
       nextToasts.push(toast);
       return {
         toast: toast,
@@ -7563,6 +7622,7 @@
         this.state.zenMode ? 'is-zen' : '',
         this.state.focusMode ? 'is-focus-mode' : '',
         this.state.activePane === 'preview' ? 'focus-preview' : 'focus-editor',
+        this.state.paneSingle ? 'pane-single' : '',
         this.state.reduceMotion ? 'is-reduced-motion' : ''
       ),
       style: {
@@ -8085,7 +8145,8 @@
     var nextState = {
       toolbarMenu: null,
       documentMenuOpen: false,
-      dividerHover: false
+      dividerHover: false,
+      paneSingle: false
     };
 
     if (mode === 'split') {
@@ -8796,6 +8857,7 @@
         this.state.zenMode ? 'is-zen' : '',
         this.state.focusMode ? 'is-focus-mode' : '',
         this.state.activePane === 'preview' ? 'focus-preview' : 'focus-editor',
+        this.state.paneSingle ? 'pane-single' : '',
         this.state.reduceMotion ? 'is-reduced-motion' : '',
         this.state.toolbarMenu ? 'has-toolbar-panel' : '',
         this.state.documentMenuOpen ? 'has-doc-popover' : ''
@@ -12209,6 +12271,15 @@
 
   MarkdownStudioApp.prototype.renderHeader = function () {
     var self = this;
+    this.colourTheme();
+    if (!this._offlineBound) { this._offlineBound = true;
+      var syncOnline = function () { self.setState({ online: navigator.onLine !== false }); };
+      window.addEventListener('online', syncOnline); window.addEventListener('offline', syncOnline);
+    }
+    var lang = this.uiLang();
+    var L = lang === 'hi' ? { write: 'लिखें', preview: 'झलक', blocks: 'ब्लॉक', blog: 'ब्लॉग' }
+      : lang === 'hinglish' ? { write: 'Likho', preview: 'Dekho', blocks: 'Blocks', blog: 'Blog' }
+      : { write: 'Write', preview: 'Preview', blocks: 'Blocks', blog: 'Blog' };
     var isSplit = this.isPreviewVisible() && !this.state.zenMode;
     var isEditorOnly = !this.isPreviewVisible() && !this.state.zenMode;
     var runtime = patch9BuildRuntimeInfo(this);
@@ -12267,16 +12338,21 @@
         e('button', { key: 'mdx', type: 'button', className: this.inkForgeMode() === 'mdx' ? 'is-on' : '', 'aria-pressed': this.inkForgeMode() === 'mdx', title: 'MDX components + Portfolio sync (sign-in required)', onClick: this.setDocMode.bind(this, 'mdx') }, 'MDX')
       ]),
       e('span', { key: 'paneMode', className: 'inkforge-mode-toggle inkforge-pane-toggle', role: 'group', 'aria-label': 'Write or preview' }, [
-        e('button', { key: 'write', type: 'button', className: this.state.activePane !== 'preview' ? 'is-on' : '', 'aria-pressed': this.state.activePane !== 'preview', title: 'Write (swipe right on phone)', onClick: this.setActivePane.bind(this, 'editor') }, 'Write'),
-        e('button', { key: 'preview', type: 'button', className: this.state.activePane === 'preview' ? 'is-on' : '', 'aria-pressed': this.state.activePane === 'preview', title: 'Preview (swipe left on phone)', onClick: this.setActivePane.bind(this, 'preview') }, 'Preview')
+        e('button', { key: 'write', type: 'button', className: this.state.activePane !== 'preview' ? 'is-on' : '', 'aria-pressed': this.state.activePane !== 'preview', title: 'Write (swipe right on phone)', onClick: this.setActivePane.bind(this, 'editor') }, L.write),
+        e('button', { key: 'preview', type: 'button', className: this.state.activePane === 'preview' ? 'is-on' : '', 'aria-pressed': this.state.activePane === 'preview', title: 'Preview (swipe left on phone)', onClick: this.setActivePane.bind(this, 'preview') }, L.preview)
       ]),
       e('div', { key: 'actions', className: 'topbar-actions topbar-actions--compact topbar-actions--patch8' }, [
         e(ActionButton, { key: 'open', onClick: this.handleOpenFile, label: runtime.openLabel, compact: true, icon: '↥', title: runtime.openLabel + ' a markdown file (Ctrl/Cmd + O)' }),
         e(ActionButton, { key: 'save', onClick: this.handleSaveFile, label: runtime.saveLabel, compact: true, primary: true, icon: '💾', title: runtime.saveLabel + ' the current document (Ctrl/Cmd + S)' }),
         e(ActionButton, { key: 'insertMdx', onClick: this.openInkForgeInsert, label: 'Insert', compact: true, icon: '＋', title: 'Insert MDX component (slash / palette also work)' }),
-        e(ActionButton, { key: 'blocks', onClick: this.openBlockEditor, label: 'Blocks', compact: true, icon: '⠿', title: 'Block editor: drag/reorder, slash-insert components' }),
+        e(ActionButton, { key: 'blocks', onClick: this.openBlockEditor, label: L.blocks, compact: true, icon: '⠿', title: 'Block editor: drag/reorder, slash-insert components' }),
         e(ActionButton, { key: 'portfolio', onClick: this.openInkForgePortfolio, label: 'Portfolio', compact: true, icon: '⇪', title: 'Export for Portfolio admin (.mdx + frontmatter)' }),
         e(ActionButton, { key: 'palette', onClick: this.openCommandPalette, label: 'Palette', compact: true, icon: '⌘', title: 'Open command palette (Ctrl/Cmd + P)' }),
+        e(ActionButton, { key: 'blog', onClick: this.startBlogPost, label: L.blog, compact: true, icon: '✎', title: 'Blog draft: frontmatter + language, sync via Portfolio' }),
+        e(ActionButton, { key: 'colour', onClick: this.cycleColourTheme, label: 'Colour', compact: true, icon: '🎨', title: 'Colour themes (12) — tap to cycle' }),
+        e(ActionButton, { key: 'lang', onClick: this.cycleLanguage, label: lang.toUpperCase(), compact: true, icon: '🌐', title: 'Language — tap to cycle English / हिन्दी / Hinglish / more' }),
+        (navigator.onLine === false ? e('span', { key: 'offline', className: 'inkforge-offline-pill', role: 'status' }, 'Offline · saved here') : null),
+        e(ActionButton, { key: 'notify', onClick: this.toggleNotifications, label: this.notificationsOn() ? 'Bell on' : 'Bell off', compact: true, icon: this.notificationsOn() ? '🔔' : '🔕', title: 'Notifications: off/minimal by default — tap to toggle' }),
         e(ActionButton, { key: 'theme', onClick: this.handleThemeToggle, label: this.state.theme === 'dark' ? 'Light' : 'Dark', compact: true, icon: this.state.theme === 'dark' ? '☀' : '☾', title: 'Toggle light and dark themes' })
       ])
     ]);
@@ -12354,6 +12430,7 @@
         this.state.zenMode ? 'is-zen' : '',
         this.state.focusMode ? 'is-focus-mode' : '',
         this.state.activePane === 'preview' ? 'focus-preview' : 'focus-editor',
+        this.state.paneSingle ? 'pane-single' : '',
         this.state.reduceMotion ? 'is-reduced-motion' : '',
         this.state.toolbarMenu ? 'has-toolbar-panel' : '',
         this.state.documentMenuOpen ? 'has-doc-popover' : '',
@@ -12410,7 +12487,7 @@
       e('div', { key: 'frame', className: 'app-frame' }, [
         this.renderHeader(),
         this.renderToolbar(),
-        e('main', { key: 'workspace', className: 'workspace-wrap', onTouchStart: this.handlePaneTouchStart.bind(this), onTouchEnd: this.handlePaneTouchEnd.bind(this) }, [
+        e('main', { key: 'workspace', className: 'workspace-wrap', onTouchStart: this.handlePaneTouchStart.bind(this), onTouchEnd: this.handlePaneTouchEnd.bind(this), onTouchCancel: this.handlePaneTouchCancel.bind(this) }, [
           e('div', {
             key: 'grid',
             ref: function (node) { this.layoutRef = node; }.bind(this),

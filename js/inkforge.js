@@ -19,7 +19,7 @@
   /* Sibling apps (five-app cross-links; canonical live URLs). */
   var APP_LINKS = [
     { id: 'portfolio', label: 'Portfolio', url: 'https://bestportofolio.vercel.app/' },
-    { id: 'admin', label: 'Super Admin', url: 'https://admin-eta-six-83.vercel.app/login' },
+    { id: 'admin', label: 'Studio ✦', url: 'https://admin-eta-six-83.vercel.app/login' },
     { id: 'gspace', label: 'GSpace', url: 'https://g-space-mauve.vercel.app/' },
     { id: 'hub', label: 'G Mobilize', url: 'https://gokulmobilize.vercel.app/apps/' }
   ];
@@ -872,6 +872,8 @@
     attrs.category = cleanSurrogates(cleanSurrogates(attrs.category || '').slice(0, 80));
     attrs.type = cleanSurrogates(cleanSurrogates(attrs.type).slice(0, 40));
     attrs.cover = safeImageUrl(attrs.cover || '');
+    attrs.lang = LANGUAGES.some(function (l) { return l.code === attrs.lang; }) ? attrs.lang : 'en';
+    if (attrs.draft != null) attrs.draft = attrs.draft === true || attrs.draft === 'true';
     // Extra frontmatter keys ride into the export verbatim: cap their
     // shapes like the known fields, or one huge value bloats every
     // .mdx/.md/JSON copy the admin pastes.
@@ -1349,25 +1351,86 @@
     } catch (e) { return null; }
   }
 
+  /* Ft: blog writing + languages + colour themes (12). Blog sync is
+     copy-.mdx + open Studio (admin import) — static Pages app holds no
+     service credentials, so nothing uploads silently. */
+  var LANGUAGES = [
+    { code: 'en', label: 'English' }, { code: 'hi', label: 'हिन्दी' },
+    { code: 'hinglish', label: 'Hinglish' }, { code: 'es', label: 'Español' },
+    { code: 'fr', label: 'Français' }, { code: 'de', label: 'Deutsch' },
+    { code: 'ja', label: '日本語' }, { code: 'ar', label: 'العربية' }
+  ];
+  var COLOUR_THEMES = [
+    { id: 'mint', label: 'Mint', accent: '#34d399' }, { id: 'ocean', label: 'Ocean', accent: '#38bdf8' },
+    { id: 'violet', label: 'Violet', accent: '#a78bfa' }, { id: 'rose', label: 'Rose', accent: '#fb7185' },
+    { id: 'amber', label: 'Amber', accent: '#fbbf24' }, { id: 'lime', label: 'Lime', accent: '#a3e635' },
+    { id: 'teal', label: 'Teal', accent: '#2dd4bf' }, { id: 'indigo', label: 'Indigo', accent: '#818cf8' },
+    { id: 'peach', label: 'Peach', accent: '#fdba74' }, { id: 'sky', label: 'Sky', accent: '#7dd3fc' },
+    { id: 'grape', label: 'Grape', accent: '#e879f9' }, { id: 'mono', label: 'Mono', accent: '#e5e7eb' }
+  ];
+  function blogTemplate(options) {
+    var opts = options || {};
+    var lang = LANGUAGES.some(function (l) { return l.code === opts.lang; }) ? opts.lang : 'en';
+    var title = String(opts.title || 'Untitled post').replace(/[\r\n"]/g, ' ').trim().slice(0, 300) || 'Untitled post';
+    var date = /^\d{4}-\d{2}-\d{2}$/.test(opts.date || '') ? opts.date : new Date().toISOString().slice(0, 10);
+    return '---\ntitle: "' + title + '"\nslug: ' + slugify(title) + '\ntype: blog\nlang: ' + lang +
+      '\ndate: ' + date + '\ntags: []\ndraft: true\n---\n\n# ' + title + '\n\nWrite your post here…\n';
+  }
+  function ensureBlogFrontmatter(source, lang) {
+    var text = String(source == null ? '' : source);
+    if (!text.trim()) return blogTemplate({ lang: lang });
+    var parsed = parseFrontmatter(text);
+    var attrs = parsed.attributes || {};
+    if (attrs.title && attrs.lang && attrs.type) return text;
+    var h1 = text.match(/^#\s+(.+)$/m);
+    var title = typeof attrs.title === 'string' && attrs.title ? attrs.title : (h1 ? h1[1].trim() : 'Untitled post');
+    var head = blogTemplate({ title: title, lang: attrs.lang || lang }).split('\n\n# ')[0] + '\n\n';
+    return parsed.hasFrontmatter ? text : head + text.replace(/^\s+/, '');
+  }
+
   /* Block editor (Notion-style, raw-safe): split on blank lines while
-     keeping frontmatter and fenced code intact. Joining unedited blocks
-     reproduces the document; reorder/edit only via explicit Apply. */
+     keeping frontmatter, fenced code, multi-line MDX components, tables,
+     lists/tasks and quotes intact as single blocks. Joining unedited
+     blocks reproduces the document; reorder/edit only via explicit Apply.
+     Caps are honest: blocksTruncated() lets the UI refuse Apply instead
+     of silently dropping the tail of a huge document. */
+  var BLOCK_LIMIT = 5000;
   function splitBlocks(source) {
-    var text = String(source == null ? '' : source).slice(0, 2000000);
+    var text = String(source == null ? '' : source).replace(/\r\n?/g, '\n').slice(0, 2000000);
     var out = [], rest = text;
     var fm = text.match(/^---\n[\s\S]*?\n---\n?/);
     if (fm) { out.push({ kind: 'frontmatter', text: fm[0].replace(/\n$/, '') }); rest = text.slice(fm[0].length); }
-    var lines = rest.split('\n'), cur = [], fence = null;
+    var lines = rest.split('\n'), cur = [], fence = null, jsxDepth = 0;
     var flush = function () { var t = cur.join('\n').trim(); if (t) out.push({ kind: blockKind(t), text: t }); cur = []; };
+    var jsxDelta = function (line) {
+      var delta = 0, m, re = /<(\/?)([A-Z][A-Za-z0-9]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
+      while ((m = re.exec(line))) { if (m[1]) delta--; else if (!m[4]) delta++; }
+      return delta;
+    };
     lines.forEach(function (line) {
       var f = line.match(/^[ \t]*(`{3,}|~{3,})/);
       if (fence) { cur.push(line); if (f && f[1][0] === fence) { fence = null; flush(); } return; }
+      if (jsxDepth > 0) {
+        cur.push(line); jsxDepth = Math.max(0, jsxDepth + jsxDelta(line));
+        if (jsxDepth === 0) flush();
+        return;
+      }
       if (f) { flush(); fence = f[1][0]; cur.push(line); return; }
       if (!line.trim()) { flush(); return; }
+      // A heading is its own block even without a following blank line.
+      if (/^#{1,6}[ \t]/.test(line) && cur.length) flush();
       cur.push(line);
+      jsxDepth = Math.max(0, jsxDelta(line));
+      if (jsxDepth === 0 && /^<[A-Z][A-Za-z0-9]*/.test(line.trim()) && /<\/[A-Z][A-Za-z0-9]*>[ \t]*$|\/>[ \t]*$/.test(line.trim())) flush();
+      else if (/^#{1,6}[ \t]/.test(line)) flush();
     });
     flush();
-    return out.slice(0, 500);
+    return out.slice(0, BLOCK_LIMIT);
+  }
+  function blocksTruncated(source) {
+    var text = String(source == null ? '' : source);
+    if (text.length > 2000000) return true;
+    return splitBlocks(text).length >= BLOCK_LIMIT && joinBlocks(splitBlocks(text)).trim() !== text.replace(/\r\n?/g, '\n').trim();
   }
   function blockKind(text) {
     var t = String(text || '');
@@ -1375,9 +1438,11 @@
     if (/^[ \t]*(`{3,}|~{3,})/.test(t)) return 'code';
     if (/^<[A-Z][A-Za-z0-9]*/.test(t)) return 'component';
     if (/^[ \t]*[-*+] \[[ xX]\]/.test(t)) return 'task';
-    if (/^[ \t]*[-*+] /.test(t)) return 'list';
+    if (/^[ \t]*[-*+] /.test(t) || /^[ \t]*\d+[.)] /.test(t)) return 'list';
     if (/^>/.test(t)) return 'quote';
+    if (/^\|/.test(t) && /\n[ \t]*\|?[ \t:|-]+\|/.test(t)) return 'table';
     if (/^!\[|^<img/i.test(t)) return 'media';
+    if (/^(?:-{3,}|\*{3,}|_{3,})[ \t]*$/.test(t.trim())) return 'divider';
     return 'text';
   }
   function joinBlocks(blocks) {
@@ -1391,6 +1456,43 @@
     var item = rows.splice(from, 1)[0];
     rows.splice(to, 0, item);
     return rows;
+  }
+  function duplicateBlock(blocks, index) {
+    var rows = (Array.isArray(blocks) ? blocks : []).slice();
+    if (index < 0 || index >= rows.length) return rows;
+    rows.splice(index + 1, 0, { kind: rows[index].kind, text: rows[index].text });
+    return rows;
+  }
+  function insertBlockAfter(blocks, index, text) {
+    var rows = (Array.isArray(blocks) ? blocks : []).slice();
+    var at = Math.max(-1, Math.min(index, rows.length - 1));
+    var value = typeof text === 'string' && text.trim() ? text.trim() : 'New block';
+    rows.splice(at + 1, 0, { kind: blockKind(value), text: value });
+    return rows;
+  }
+  /* Notion "turn into": rewrap the block's own words, never invent or
+     drop content. Component/frontmatter/code bodies stay untouched
+     except an explicit turn to text/heading unwraps only the marker. */
+  function turnBlock(text, kind) {
+    var raw = String(text == null ? '' : text).trim();
+    if (!raw) return raw;
+    var lines = raw.split('\n');
+    var bare = lines.map(function (l) {
+      return l.replace(/^#{1,6}[ \t]+/, '').replace(/^>[ \t]?/, '')
+        .replace(/^[ \t]*[-*+] \[[ xX]\][ \t]+/, '').replace(/^[ \t]*[-*+][ \t]+/, '')
+        .replace(/^[ \t]*\d+[.)][ \t]+/, '');
+    });
+    if (kind === 'text') return bare.join('\n');
+    if (kind === 'heading') return '## ' + bare.join(' ').replace(/\s+/g, ' ').trim();
+    if (kind === 'quote') return bare.map(function (l) { return '> ' + l; }).join('\n');
+    if (kind === 'task') return bare.filter(function (l) { return l.trim(); }).map(function (l) { return '- [ ] ' + l.trim(); }).join('\n');
+    if (kind === 'list') return bare.filter(function (l) { return l.trim(); }).map(function (l) { return '- ' + l.trim(); }).join('\n');
+    if (kind === 'code') {
+      if (/^[ \t]*(`{3,}|~{3,})/.test(raw)) return raw;
+      var ticks = '```'; while (raw.indexOf(ticks) !== -1) ticks += '`';
+      return ticks + '\n' + raw + '\n' + ticks;
+    }
+    return raw;
   }
 
   /* ---------- overlay UI (insert menu / portfolio export / phone dock) ---------- */
@@ -1469,67 +1571,127 @@
   function openBlockEditor(options) {
     var opts = options || {};
     var blocks = splitBlocks(opts.source || '');
-    var shown = 60; // lazy render: big docs stay fast on phone
-    openOverlay('Blocks', 'Drag or use arrows to reorder. Edit any block, then Apply — raw MD/MDX stays the source of truth.', function (body, close) {
+    var truncated = blocksTruncated(opts.source || '');
+    var shown = Math.max(60, Math.min(blocks.length, (opts.shown || 60))); // lazy render: big docs stay fast on phone
+    openOverlay('Blocks', 'Drag ⠿ or Alt+↑/↓ to reorder · + adds below · / inserts a component · Apply keeps raw MD/MDX as source of truth.', function (body, close) {
       var list = el('div', 'inkforge-blocks');
       var more = el('button', 'inkforge-btn inkforge-btn--ghost', 'Show more blocks');
       more.type = 'button';
+      var focusIndex = typeof opts.focusIndex === 'number' ? opts.focusIndex : -1;
       function render() {
         list.textContent = '';
         blocks.slice(0, shown).forEach(function (block, i) {
           var row = el('div', 'inkforge-block');
-          row.draggable = true;
-          row.addEventListener('dragstart', function (e) { e.dataTransfer.setData('text/plain', String(i)); });
-          row.addEventListener('dragover', function (e) { e.preventDefault(); });
+          row.dataset.index = String(i);
+          row.addEventListener('dragover', function (e) { e.preventDefault(); row.classList.add('is-drop-target'); });
+          row.addEventListener('dragleave', function () { row.classList.remove('is-drop-target'); });
           row.addEventListener('drop', function (e) {
-            e.preventDefault();
+            e.preventDefault(); row.classList.remove('is-drop-target');
             var from = Number(e.dataTransfer.getData('text/plain'));
-            blocks = moveBlock(blocks, from, i); render();
+            blocks = moveBlock(blocks, from, i); focusIndex = i; render();
           });
           var head = el('div', 'inkforge-block__head');
-          head.appendChild(el('span', 'inkforge-block__kind', '⠿ ' + block.kind));
-          [['↑', i - 1, 'Move block up'], ['↓', i + 1, 'Move block down']].forEach(function (cfg) {
-            var b = el('button', 'inkforge-block__move', cfg[0]);
-            b.type = 'button'; b.setAttribute('aria-label', cfg[2]);
-            b.disabled = cfg[1] < 0 || cfg[1] >= blocks.length;
-            b.addEventListener('click', function () { blocks = moveBlock(blocks, i, cfg[1]); render(); });
-            head.appendChild(b);
+          var handle = el('button', 'inkforge-block__kind', '⠿ ' + block.kind);
+          handle.type = 'button';
+          handle.title = 'Drag to reorder block ' + (i + 1);
+          handle.setAttribute('aria-label', 'Drag to reorder block ' + (i + 1) + ' (' + block.kind + ')');
+          // Drag starts from the handle only: whole-row draggable broke
+          // text selection/editing inside the block on laptop.
+          handle.addEventListener('mousedown', function () { row.draggable = true; });
+          handle.addEventListener('touchstart', function () { row.draggable = false; }, { passive: true });
+          row.addEventListener('dragstart', function (e) {
+            e.dataTransfer.setData('text/plain', String(i));
+            e.dataTransfer.effectAllowed = 'move';
+            row.classList.add('is-dragging');
+          });
+          row.addEventListener('dragend', function () { row.draggable = false; row.classList.remove('is-dragging'); });
+          head.appendChild(handle);
+          var turn = document.createElement('select');
+          turn.className = 'inkforge-block__turn';
+          turn.setAttribute('aria-label', 'Turn block ' + (i + 1) + ' into');
+          [['', 'Turn into…'], ['text', 'Text'], ['heading', 'Heading'], ['quote', 'Quote'],
+           ['task', 'Task'], ['list', 'List'], ['code', 'Code']].forEach(function (cfg) {
+            var o = document.createElement('option'); o.value = cfg[0]; o.textContent = cfg[1]; turn.appendChild(o);
+          });
+          turn.addEventListener('change', function () {
+            if (!turn.value) return;
+            block.text = turnBlock(block.text, turn.value);
+            block.kind = blockKind(block.text); focusIndex = i; render();
+          });
+          head.appendChild(turn);
+          [['+', 'Add block below', function () { blocks = insertBlockAfter(blocks, i); shown = Math.max(shown, i + 2); focusIndex = i + 1; render(); }],
+           ['/', 'Insert MDX component below (sign-in)', function () {
+              if (typeof opts.onComponent !== 'function') return;
+              opts.onComponent(function (snippet) {
+                blocks = insertBlockAfter(blocks, i, snippet);
+                openBlockEditor({ source: joinBlocks(blocks), onApply: opts.onApply, onComponent: opts.onComponent, shown: Math.max(shown, i + 2), focusIndex: i + 1 });
+              });
+            }],
+           ['⧉', 'Duplicate block', function () { blocks = duplicateBlock(blocks, i); shown = Math.max(shown, i + 2); focusIndex = i + 1; render(); }],
+           ['↑', 'Move block up', function () { blocks = moveBlock(blocks, i, i - 1); focusIndex = i - 1; render(); }],
+           ['↓', 'Move block down', function () { blocks = moveBlock(blocks, i, i + 1); focusIndex = i + 1; render(); }]]
+          .forEach(function (cfg) {
+            var btn = el('button', 'inkforge-block__move', cfg[0]);
+            btn.type = 'button'; btn.title = cfg[1]; btn.setAttribute('aria-label', cfg[1]);
+            if ((cfg[0] === '↑' && i === 0) || (cfg[0] === '↓' && i === blocks.length - 1)) btn.disabled = true;
+            btn.addEventListener('click', cfg[2]);
+            head.appendChild(btn);
           });
           var area = document.createElement('textarea');
           area.className = 'inkforge-block__text';
           area.value = block.text;
-          area.rows = Math.min(8, Math.max(1, block.text.split('\n').length));
-          area.setAttribute('aria-label', block.kind + ' block ' + (i + 1));
-          area.addEventListener('input', function () { block.text = area.value; block.kind = blockKind(area.value); });
+          area.rows = Math.min(10, Math.max(1, block.text.split('\n').length));
+          area.setAttribute('aria-label', block.kind + ' block ' + (i + 1) + ' of ' + blocks.length);
+          area.addEventListener('input', function () {
+            block.text = area.value; block.kind = blockKind(area.value);
+            handle.textContent = '⠿ ' + block.kind;
+            area.rows = Math.min(10, Math.max(1, area.value.split('\n').length));
+          });
+          area.addEventListener('keydown', function (e) {
+            if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+            e.preventDefault();
+            var to = i + (e.key === 'ArrowUp' ? -1 : 1);
+            if (to < 0 || to >= blocks.length) return;
+            blocks = moveBlock(blocks, i, to); focusIndex = to; render();
+          });
           row.appendChild(head); row.appendChild(area);
           list.appendChild(row);
         });
         more.hidden = blocks.length <= shown;
         more.textContent = 'Show more blocks (' + Math.min(shown, blocks.length) + '/' + blocks.length + ')';
+        if (focusIndex >= 0) {
+          var target = list.querySelectorAll('.inkforge-block__text')[focusIndex];
+          focusIndex = -1;
+          if (target) { target.focus(); target.scrollIntoView({ block: 'nearest' }); }
+        }
       }
       more.addEventListener('click', function () { shown += 60; render(); });
       var actions = el('div', 'inkforge-blocks__actions');
       var addText = el('button', 'inkforge-btn inkforge-btn--ghost', '+ Text');
       addText.type = 'button';
-      addText.addEventListener('click', function () { blocks.push({ kind: 'text', text: 'New block' }); shown = blocks.length; render(); });
+      addText.addEventListener('click', function () { blocks = insertBlockAfter(blocks, blocks.length - 1); shown = blocks.length; focusIndex = blocks.length - 1; render(); });
       var addComp = el('button', 'inkforge-btn inkforge-btn--ghost', '/ Component');
       addComp.type = 'button';
       addComp.addEventListener('click', function () {
-        if (typeof opts.onComponent === 'function') {
-          opts.onComponent(function (snippet) {
-            blocks.push({ kind: 'component', text: snippet.trim() });
-            openBlockEditor({ source: joinBlocks(blocks), onApply: opts.onApply, onComponent: opts.onComponent });
-          });
-        }
+        if (typeof opts.onComponent !== 'function') return;
+        opts.onComponent(function (snippet) {
+          blocks = insertBlockAfter(blocks, blocks.length - 1, snippet);
+          openBlockEditor({ source: joinBlocks(blocks), onApply: opts.onApply, onComponent: opts.onComponent, shown: blocks.length, focusIndex: blocks.length - 1 });
+        });
       });
-      var apply = el('button', 'inkforge-btn inkforge-btn--primary', 'Apply blocks');
+      var apply = el('button', 'inkforge-btn inkforge-btn--primary', truncated ? 'Too large to apply safely' : 'Apply blocks');
       apply.type = 'button';
+      apply.disabled = truncated;
+      if (truncated) apply.title = 'Document exceeds the block-editor limit; edit raw MD/MDX so nothing is dropped.';
       apply.addEventListener('click', function () {
+        if (truncated) return;
         if (typeof opts.onApply === 'function') opts.onApply(joinBlocks(blocks));
         close();
       });
       actions.appendChild(addText); actions.appendChild(addComp); actions.appendChild(apply);
-      body.appendChild(actions); body.appendChild(list); body.appendChild(more);
+      body.appendChild(actions);
+      if (truncated) body.appendChild(el('p', 'inkforge-blocks__warn', 'This document is larger than the block editor can safely rewrite, so Apply is off — nothing will be dropped. Edit the raw MD/MDX instead.'));
+      body.appendChild(list); body.appendChild(more);
       render();
     });
   }
@@ -1776,6 +1938,12 @@
         var link = location.href.split('#')[0].split('?')[0] + '#import=' + payload; // never carry ?code=/?error= OAuth params into a shared link
         copyText(link, function (ok) { toast(ok ? 'Hand-off link copied (' + link.length + ' chars). Opens this document in InkForge.' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); });
       });
+      action('✎ Blog sync: copy .mdx + open Studio', function () {
+        copyText(result.mdx, function (ok) {
+          toast(ok ? 'Blog .mdx copied — paste/import it in Studio to publish.' : 'Copy failed — download the .mdx instead.', ok ? 'success' : 'error');
+          if (ok) window.open('https://admin-eta-six-83.vercel.app/login', '_blank', 'noopener');
+        });
+      }, true);
       action('⧉ Copy embeds list', function () { copyText(result.embedsJson, function (ok) { toast(ok ? 'Embeds list copied (' + result.embeds.length + ').' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
       action('⧉ Copy outline', function () { var outline = documentOutline(options.source || ''); if (!outline) { toast('No headings yet — add ## sections first.', 'error'); return; } copyText(outline, function (ok) { toast(ok ? 'Outline copied (' + outline.split('\n').length + ' headings).' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
       action('⧉ Copy component inventory', function () { var inv = formatComponentInventory(options.source || ''); if (!inv) { toast('No MDX components yet — insert one from the palette first.', 'error'); return; } copyText(inv, function (ok) { toast(ok ? 'Component inventory copied.' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
@@ -1955,9 +2123,17 @@
     decodeHandoff: decodeHandoff,
     slugify: slugify,
     splitBlocks: splitBlocks,
+    blocksTruncated: blocksTruncated,
     joinBlocks: joinBlocks,
     moveBlock: moveBlock,
+    duplicateBlock: duplicateBlock,
+    insertBlockAfter: insertBlockAfter,
+    turnBlock: turnBlock,
     blockKind: blockKind,
+    LANGUAGES: LANGUAGES,
+    COLOUR_THEMES: COLOUR_THEMES,
+    blogTemplate: blogTemplate,
+    ensureBlogFrontmatter: ensureBlogFrontmatter,
     openBlockEditor: openBlockEditor,
     openInsertMenu: openInsertMenu,
     openPortfolioExport: openPortfolioExport,

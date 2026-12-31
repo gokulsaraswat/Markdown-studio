@@ -1277,3 +1277,43 @@ html, body { overscroll-behavior-y: none; }
 .inkforge-blocks__actions::-webkit-scrollbar { display: none; }
 .inkforge-blocks__actions > * { flex: 0 0 auto; min-height: 44px; }
 @media (prefers-reduced-motion: reduce) { .inkforge-block { animation: none; } }
+
+/* v6.1 Notion blocks + tablet single-pane: handle-only drag, turn-into,
+   add/duplicate/slash per block in one hairline row; tablet Write|Preview
+   now really single-panes (Split segment restores laptop-style split). */
+.inkforge-block__head { overflow-x: auto; scrollbar-width: none; }
+.inkforge-block__head::-webkit-scrollbar { display: none; }
+.inkforge-block__kind { border: 0; background: transparent; font: inherit; min-height: 44px;
+  padding: 0 6px; touch-action: none; }
+.inkforge-block__turn { min-height: 44px; border: 0; border-radius: 999px; background: transparent;
+  color: var(--text-muted); font: inherit; font-size: 0.8rem; max-width: 8.5rem; }
+.inkforge-block.is-dragging { opacity: 0.45; }
+.inkforge-block.is-drop-target { box-shadow: inset 0 2px 0 var(--accent); }
+.inkforge-blocks__warn { color: var(--text-muted); line-height: 1.5; }
+@media (min-width: 761px) and (max-width: 1024px) {
+  .app-shell.pane-single .workspace-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .app-shell.pane-single .drag-divider { display: none !important; }
+  .app-shell.pane-single.focus-editor .pane--preview { display: none !important; }
+  .app-shell.pane-single.focus-preview .pane--editor { display: none !important; }
+}
+@media (forced-colors: active) {
+  .inkforge-block.is-drop-target { box-shadow: inset 0 2px 0 Highlight; }
+  .inkforge-block__turn { border: 1px solid CanvasText; }
+}
+
+/* Ft: 12 colour themes (accent-only, canvas stays calm) + offline pill. */
+html[data-colour='mint'] { --accent: #34d399; --accent-strong: #34d399; --accent-rgb: 52, 211, 153; --accent-strong-rgb: 52, 211, 153; --inkforge-tint: rgba(52, 211, 153, 0.1); }
+html[data-colour='ocean'] { --accent: #38bdf8; --accent-strong: #38bdf8; --accent-rgb: 56, 189, 248; --accent-strong-rgb: 56, 189, 248; --inkforge-tint: rgba(56, 189, 248, 0.1); }
+html[data-colour='violet'] { --accent: #a78bfa; --accent-strong: #a78bfa; --accent-rgb: 167, 139, 250; --accent-strong-rgb: 167, 139, 250; --inkforge-tint: rgba(167, 139, 250, 0.1); }
+html[data-colour='rose'] { --accent: #fb7185; --accent-strong: #fb7185; --accent-rgb: 251, 113, 133; --accent-strong-rgb: 251, 113, 133; --inkforge-tint: rgba(251, 113, 133, 0.1); }
+html[data-colour='amber'] { --accent: #fbbf24; --accent-strong: #fbbf24; --accent-rgb: 251, 191, 36; --accent-strong-rgb: 251, 191, 36; --inkforge-tint: rgba(251, 191, 36, 0.1); }
+html[data-colour='lime'] { --accent: #a3e635; --accent-strong: #a3e635; --accent-rgb: 163, 230, 53; --accent-strong-rgb: 163, 230, 53; --inkforge-tint: rgba(163, 230, 53, 0.1); }
+html[data-colour='teal'] { --accent: #2dd4bf; --accent-strong: #2dd4bf; --accent-rgb: 45, 212, 191; --accent-strong-rgb: 45, 212, 191; --inkforge-tint: rgba(45, 212, 191, 0.1); }
+html[data-colour='indigo'] { --accent: #818cf8; --accent-strong: #818cf8; --accent-rgb: 129, 140, 248; --accent-strong-rgb: 129, 140, 248; --inkforge-tint: rgba(129, 140, 248, 0.1); }
+html[data-colour='peach'] { --accent: #fdba74; --accent-strong: #fdba74; --accent-rgb: 253, 186, 116; --accent-strong-rgb: 253, 186, 116; --inkforge-tint: rgba(253, 186, 116, 0.1); }
+html[data-colour='sky'] { --accent: #7dd3fc; --accent-strong: #7dd3fc; --accent-rgb: 125, 211, 252; --accent-strong-rgb: 125, 211, 252; --inkforge-tint: rgba(125, 211, 252, 0.1); }
+html[data-colour='grape'] { --accent: #e879f9; --accent-strong: #e879f9; --accent-rgb: 232, 121, 249; --accent-strong-rgb: 232, 121, 249; --inkforge-tint: rgba(232, 121, 249, 0.1); }
+html[data-colour='mono'] { --accent: #e5e7eb; --accent-strong: #e5e7eb; --accent-rgb: 229, 231, 235; --accent-strong-rgb: 229, 231, 235; --inkforge-tint: rgba(229, 231, 235, 0.1); }
+.inkforge-offline-pill { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 0.7rem;
+  border-radius: 999px; background: rgb(251 191 36 / 16%); color: inherit; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+@media (forced-colors: active) { .inkforge-offline-pill { border: 1px solid CanvasText; } }

@@ -203,3 +203,8 @@ Next: Phase 1 = Vite + ES modules + React 19 refactor with an identical walk fin
 - 2027-01-01 v5.2: toggles/Insert/Portfolio verified in LIVE (last) renderHeader — test slices from last override; earlier copies in dead headers harmless. SW v49.
 - 2027-01-01 v5.3 final adaptive: tablet Write|Preview toggle too (split optional), phone write+swipe, laptop split. SW v50.
 - 2027-01-01 v6 block editor: splitBlocks/joinBlocks/moveBlock (frontmatter+fences intact, cap 500, lazy render 60), drag + arrow reorder, inline edit, +Text, /Component (login-gated), Apply only; raw MD/MDX + export unchanged. Blocks button in live header. SW v51. Tests 45/45.
+
+## 2027-01-01 — v6.1 Notion blocks + Ft answers + blog/languages/colours (SW v52)
+- Blocks: multi-line MDX components/tables/lists/quotes stay single blocks, heading own block, turn-into (text/heading/quote/task/list/code), duplicate, add-below, per-block / component (focus preserved), Alt+↑/↓, handle-only drag (text selection fixed), 5000-block cap honest (Apply disabled, nothing dropped).
+- Phone swipe: vertical/diagonal/scrollable-surface/multi-touch/cancel guards; tablet Write|Preview really single-panes (Split restores split), laptop split untouched. MD|MDX toggle kept.
+- Ft: name InkForge kept; login anyone (copy), no Admin words in UI (internal role names only); notifications off/minimal default + cute bell toggle; Blog button (frontmatter/lang/draft) + Blog sync copy-.mdx/open Studio in export sheet; 8 languages cycle (en/hi/hinglish/es/fr/de/ja/ar, header labels hi/hinglish); 12 colour themes accent-only; offline pill. Tests 48/48.
