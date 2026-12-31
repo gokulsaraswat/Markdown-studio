@@ -1600,6 +1600,9 @@
     window.addEventListener('beforeunload', this.handleBeforeUnload);
     window.addEventListener('mousemove', this.handlePointerMove);
     window.addEventListener('mouseup', this.stopDividerDrag);
+    window.addEventListener('pointermove', this.handlePointerMove);
+    window.addEventListener('pointerup', this.stopDividerDrag);
+    window.addEventListener('pointercancel', this.stopDividerDrag);
     window.addEventListener('dragover', this.handleDragOver);
     window.addEventListener('dragleave', this.handleWindowDragLeave);
     window.addEventListener('drop', this.handleDrop);
@@ -1671,6 +1674,9 @@
     window.removeEventListener('beforeunload', this.handleBeforeUnload);
     window.removeEventListener('mousemove', this.handlePointerMove);
     window.removeEventListener('mouseup', this.stopDividerDrag);
+    window.removeEventListener('pointermove', this.handlePointerMove);
+    window.removeEventListener('pointerup', this.stopDividerDrag);
+    window.removeEventListener('pointercancel', this.stopDividerDrag);
     window.removeEventListener('dragover', this.handleDragOver);
     window.removeEventListener('dragleave', this.handleWindowDragLeave);
     window.removeEventListener('drop', this.handleDrop);
@@ -4610,7 +4616,15 @@
     if (window.InkForge) this.setState({ fileName: window.InkForge.modeFileName(this.state.fileName, mode) });
     this.showToast(mode === 'mdx' ? 'MDX mode — components + Portfolio export on.' : 'MD mode — plain Markdown.', 'success');
   };
+  // Hover/click inside a pane only marks it active. It must NOT collapse
+  // the tablet/laptop split (that made the other pane vanish on hover).
   MarkdownStudioApp.prototype.setActivePane = function (pane) {
+    var next = pane === 'preview' ? 'preview' : 'editor';
+    if (this.state.activePane !== next) this.setState({ activePane: next });
+  };
+  // Explicit Write|Preview choice (toggle, phone swipe, Alt+W/V): single
+  // pane on phone/tablet; Split segment restores side-by-side.
+  MarkdownStudioApp.prototype.setPaneSingle = function (pane) {
     this.setState({ activePane: pane === 'preview' ? 'preview' : 'editor', paneSingle: true, showPreview: true, zenMode: false });
   };
   MarkdownStudioApp.prototype.notificationsOn = function () {
@@ -4627,8 +4641,13 @@
     // Swipes that begin on a horizontally scrollable surface (toolbar,
     // code, tables, chip rows) belong to that surface, not pane switch.
     var blocked = event.target && event.target.closest &&
-      event.target.closest('.toolbar-panel, pre, table, .inkforge-blocks, .inkforge-palette-chips, .inkforge-blocks__actions, input, select');
-    this._paneTouch = (!t || blocked || (event.touches && event.touches.length > 1))
+      event.target.closest('.toolbar-panel, pre, table, .inkforge-blocks, .inkforge-palette-chips, .inkforge-blocks__actions, input, select, a, button, [contenteditable="true"], .inkforge-backdrop, .modal-backdrop, .inkforge-dock, .app-statusbar, .drag-divider');
+    // A live text selection means the finger is selecting, not swiping.
+    var sel = window.getSelection && window.getSelection();
+    var selecting = !!(sel && !sel.isCollapsed && String(sel).length);
+    // Edge starts belong to the OS back/forward gesture.
+    var edge = t && (t.clientX < 24 || t.clientX > window.innerWidth - 24);
+    this._paneTouch = (!t || blocked || selecting || edge || (event.touches && event.touches.length > 1))
       ? null : { x: t.clientX, y: t.clientY, at: Date.now() };
   };
   MarkdownStudioApp.prototype.handlePaneTouchEnd = function (event) {
@@ -4642,7 +4661,8 @@
     // long document must never flip Write/Preview mid-read.
     if (Math.abs(dx) < 64 || Math.abs(dy) > 48 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
     if (Date.now() - start.at > 700) return;
-    this.setActivePane(dx < 0 ? 'preview' : 'editor');
+    var rtl = document.documentElement.dir === 'rtl';
+    this.setPaneSingle((dx < 0) !== rtl ? 'preview' : 'editor');
   };
   MarkdownStudioApp.prototype.handlePaneTouchCancel = function () { this._paneTouch = null; };
   MarkdownStudioApp.prototype.colourTheme = function () {
@@ -4697,8 +4717,8 @@
         if (!event.altKey || event.ctrlKey || event.metaKey) return;
         var k = String(event.key || '').toLowerCase();
         if (k === 'b') { event.preventDefault(); self.openBlockEditor(); }
-        else if (k === 'w') { event.preventDefault(); self.setActivePane('editor'); }
-        else if (k === 'v') { event.preventDefault(); self.setActivePane('preview'); }
+        else if (k === 'w') { event.preventDefault(); self.setPaneSingle('editor'); }
+        else if (k === 'v') { event.preventDefault(); self.setPaneSingle('preview'); }
         else if (k === 'p') { event.preventDefault(); window.print(); }
         else if (k === 't') { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' });
           if (self.previewRef) self.previewRef.scrollTo({ top: 0, behavior: 'smooth' });
@@ -8275,6 +8295,22 @@
     this.setState({ splitRatio: clamp(ratio, PATCH6_MIN_SPLIT, PATCH6_MAX_SPLIT), dividerHover: true });
   };
 
+  // Keyboard split resize: arrows nudge, Shift = coarse, Home/End =
+  // presets, Enter = editor-first default. Touch/pen drag via pointer
+  // events on the divider (mouse path unchanged).
+  MarkdownStudioApp.prototype.handleDividerKeyDown = function (event) {
+    var step = event.shiftKey ? 10 : 2;
+    var ratio = Number(this.state.splitRatio) || PATCH6_DEFAULT_SPLIT_RATIO;
+    if (event.key === 'ArrowLeft') ratio -= step;
+    else if (event.key === 'ArrowRight') ratio += step;
+    else if (event.key === 'Home') ratio = PATCH6_MIN_SPLIT;
+    else if (event.key === 'End') ratio = PATCH6_MAX_SPLIT;
+    else if (event.key === 'Enter') { event.preventDefault(); this.resetSplitRatio(); return; }
+    else return;
+    event.preventDefault();
+    this.setState({ splitRatio: clamp(ratio, PATCH6_MIN_SPLIT, PATCH6_MAX_SPLIT), dividerHover: true });
+  };
+
   MarkdownStudioApp.prototype.stopDividerDrag = function () {
     if (!this.isDraggingDivider) {
       return;
@@ -10830,8 +10866,8 @@
         e('button', { key: 'mdx', type: 'button', className: this.inkForgeMode() === 'mdx' ? 'is-on' : '', 'aria-pressed': this.inkForgeMode() === 'mdx', title: 'MDX components + Portfolio sync (sign-in required)', onClick: this.setDocMode.bind(this, 'mdx') }, 'MDX')
       ]),
       e('span', { key: 'paneMode', className: 'inkforge-mode-toggle inkforge-pane-toggle', role: 'group', 'aria-label': 'Write or preview' }, [
-        e('button', { key: 'write', type: 'button', className: this.state.activePane !== 'preview' ? 'is-on' : '', 'aria-pressed': this.state.activePane !== 'preview', title: 'Write (swipe right on phone)', onClick: this.setActivePane.bind(this, 'editor') }, 'Write'),
-        e('button', { key: 'preview', type: 'button', className: this.state.activePane === 'preview' ? 'is-on' : '', 'aria-pressed': this.state.activePane === 'preview', title: 'Preview (swipe left on phone)', onClick: this.setActivePane.bind(this, 'preview') }, 'Preview')
+        e('button', { key: 'write', type: 'button', className: this.state.activePane !== 'preview' ? 'is-on' : '', 'aria-pressed': this.state.activePane !== 'preview', title: 'Write (swipe right on phone)', onClick: this.setPaneSingle.bind(this, 'editor') }, 'Write'),
+        e('button', { key: 'preview', type: 'button', className: this.state.activePane === 'preview' ? 'is-on' : '', 'aria-pressed': this.state.activePane === 'preview', title: 'Preview (swipe left on phone)', onClick: this.setPaneSingle.bind(this, 'preview') }, 'Preview')
       ]),
       e('div', { key: 'actions', className: 'topbar-actions topbar-actions--compact topbar-actions--patch8' }, [
         e(ActionButton, { key: 'open', onClick: this.handleOpenFile, label: 'Open', compact: true, icon: '↥', title: 'Open a markdown file (Ctrl/Cmd + O)' }),
@@ -12380,8 +12416,8 @@
         e('button', { key: 'mdx', type: 'button', className: this.inkForgeMode() === 'mdx' ? 'is-on' : '', 'aria-pressed': this.inkForgeMode() === 'mdx', title: 'MDX components + Portfolio sync (sign-in required)', onClick: this.setDocMode.bind(this, 'mdx') }, 'MDX')
       ]),
       e('span', { key: 'paneMode', className: 'inkforge-mode-toggle inkforge-pane-toggle', role: 'group', 'aria-label': 'Write or preview' }, [
-        e('button', { key: 'write', type: 'button', className: this.state.activePane !== 'preview' ? 'is-on' : '', 'aria-pressed': this.state.activePane !== 'preview', title: 'Write (swipe right on phone)', onClick: this.setActivePane.bind(this, 'editor') }, L.write),
-        e('button', { key: 'preview', type: 'button', className: this.state.activePane === 'preview' ? 'is-on' : '', 'aria-pressed': this.state.activePane === 'preview', title: 'Preview (swipe left on phone)', onClick: this.setActivePane.bind(this, 'preview') }, L.preview)
+        e('button', { key: 'write', type: 'button', className: this.state.activePane !== 'preview' ? 'is-on' : '', 'aria-pressed': this.state.activePane !== 'preview', title: 'Write (swipe right on phone)', onClick: this.setPaneSingle.bind(this, 'editor') }, L.write),
+        e('button', { key: 'preview', type: 'button', className: this.state.activePane === 'preview' ? 'is-on' : '', 'aria-pressed': this.state.activePane === 'preview', title: 'Preview (swipe left on phone)', onClick: this.setPaneSingle.bind(this, 'preview') }, L.preview)
       ]),
       e('div', { key: 'actions', className: 'topbar-actions topbar-actions--compact topbar-actions--patch8' }, [
         e(ActionButton, { key: 'open', onClick: this.handleOpenFile, label: runtime.openLabel, compact: true, icon: '↥', title: runtime.openLabel + ' a markdown file (Ctrl/Cmd + O)' }),
@@ -12549,6 +12585,15 @@
             isEditorOnly ? null : e('div', {
               key: 'divider',
               onMouseDown: this.startDividerDrag,
+              onPointerDown: this.startDividerDrag,
+              onKeyDown: this.handleDividerKeyDown.bind(this),
+              tabIndex: 0,
+              role: 'separator',
+              'aria-orientation': 'vertical',
+              'aria-label': 'Resize editor and preview panes. Arrow keys adjust, Enter resets.',
+              'aria-valuemin': 42,
+              'aria-valuemax': 78,
+              'aria-valuenow': Math.round(Number(this.state.splitRatio) || 66),
               onMouseEnter: this.handleDividerMouseEnter.bind(this),
               onMouseLeave: this.handleDividerMouseLeave.bind(this),
               onDoubleClick: this.handleDividerDoubleClick.bind(this),
