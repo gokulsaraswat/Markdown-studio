@@ -4641,6 +4641,18 @@
     });
   };
 
+  MarkdownStudioApp.prototype.openBlockEditor = function () {
+    var self = this;
+    if (!window.InkForge || !window.InkForge.openBlockEditor) return;
+    window.InkForge.openBlockEditor({
+      source: this.state.markdown,
+      onApply: function (next) { self.updateMarkdown(next); self.showToast('Blocks applied.', 'success'); },
+      onComponent: function (cb) {
+        if (!self.requireMdxLogin()) return;
+        window.InkForge.openInsertMenu(function (snippet) { cb(snippet); });
+      }
+    });
+  };
   MarkdownStudioApp.prototype.openInkForgePortfolio = function () {
     var self = this;
     if (!window.InkForge) { return; }
@@ -12262,6 +12274,7 @@
         e(ActionButton, { key: 'open', onClick: this.handleOpenFile, label: runtime.openLabel, compact: true, icon: '↥', title: runtime.openLabel + ' a markdown file (Ctrl/Cmd + O)' }),
         e(ActionButton, { key: 'save', onClick: this.handleSaveFile, label: runtime.saveLabel, compact: true, primary: true, icon: '💾', title: runtime.saveLabel + ' the current document (Ctrl/Cmd + S)' }),
         e(ActionButton, { key: 'insertMdx', onClick: this.openInkForgeInsert, label: 'Insert', compact: true, icon: '＋', title: 'Insert MDX component (slash / palette also work)' }),
+        e(ActionButton, { key: 'blocks', onClick: this.openBlockEditor, label: 'Blocks', compact: true, icon: '⠿', title: 'Block editor: drag/reorder, slash-insert components' }),
         e(ActionButton, { key: 'portfolio', onClick: this.openInkForgePortfolio, label: 'Portfolio', compact: true, icon: '⇪', title: 'Export for Portfolio admin (.mdx + frontmatter)' }),
         e(ActionButton, { key: 'palette', onClick: this.openCommandPalette, label: 'Palette', compact: true, icon: '⌘', title: 'Open command palette (Ctrl/Cmd + P)' }),
         e(ActionButton, { key: 'theme', onClick: this.handleThemeToggle, label: this.state.theme === 'dark' ? 'Light' : 'Dark', compact: true, icon: this.state.theme === 'dark' ? '☀' : '☾', title: 'Toggle light and dark themes' })

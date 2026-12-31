@@ -202,3 +202,4 @@ Next: Phase 1 = Vite + ES modules + React 19 refactor with an identical walk fin
 - 2027-01-01 v5.1 adaptive: MD|MDX + Write|Preview toggles moved to LIVE header (earlier header was dead override — fixed), Insert/Portfolio actions in live header, phone single-pane write-first with swipe (64px, phone only), tablet split tightened, laptop split unchanged, slash/palette insertion kept. SW v48. Tests 44/44.
 - 2027-01-01 v5.2: toggles/Insert/Portfolio verified in LIVE (last) renderHeader — test slices from last override; earlier copies in dead headers harmless. SW v49.
 - 2027-01-01 v5.3 final adaptive: tablet Write|Preview toggle too (split optional), phone write+swipe, laptop split. SW v50.
+- 2027-01-01 v6 block editor: splitBlocks/joinBlocks/moveBlock (frontmatter+fences intact, cap 500, lazy render 60), drag + arrow reorder, inline edit, +Text, /Component (login-gated), Apply only; raw MD/MDX + export unchanged. Blocks button in live header. SW v51. Tests 45/45.

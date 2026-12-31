@@ -1257,3 +1257,23 @@ html, body { overscroll-behavior-y: none; }
   .inkforge-pane-toggle { display: inline-flex; }
   .app-shell.focus-editor .pane--preview { }
 }
+
+/* v6 block editor: hairline rows, no boxes, springy drag affordance. */
+.inkforge-blocks { display: grid; gap: 2px; }
+.inkforge-block { padding: 8px 4px; border-bottom: 1px solid rgb(136 214 175 / 16%);
+  animation: inkforge-rise 300ms cubic-bezier(.22,1,.36,1) both; }
+.inkforge-block__head { display: flex; align-items: center; gap: 6px; }
+.inkforge-block__kind { color: var(--text-muted); font-size: 0.72rem; font-weight: 800;
+  letter-spacing: 0.12em; text-transform: uppercase; margin-right: auto; cursor: grab; }
+.inkforge-block__move { border: 0; background: transparent; color: inherit; font: inherit;
+  min-width: 44px; min-height: 44px; border-radius: 999px; cursor: pointer; }
+.inkforge-block__move:active { transform: scale(0.9); background: rgb(136 214 175 / 18%); }
+.inkforge-block__move:disabled { opacity: 0.3; }
+.inkforge-block__text { width: 100%; border: 0; background: transparent; color: inherit;
+  font: inherit; line-height: 1.55; resize: vertical; padding: 4px 2px; }
+.inkforge-block__text:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.inkforge-blocks__actions { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+  padding-bottom: 8px; }
+.inkforge-blocks__actions::-webkit-scrollbar { display: none; }
+.inkforge-blocks__actions > * { flex: 0 0 auto; min-height: 44px; }
+@media (prefers-reduced-motion: reduce) { .inkforge-block { animation: none; } }

@@ -1349,6 +1349,50 @@
     } catch (e) { return null; }
   }
 
+  /* Block editor (Notion-style, raw-safe): split on blank lines while
+     keeping frontmatter and fenced code intact. Joining unedited blocks
+     reproduces the document; reorder/edit only via explicit Apply. */
+  function splitBlocks(source) {
+    var text = String(source == null ? '' : source).slice(0, 2000000);
+    var out = [], rest = text;
+    var fm = text.match(/^---\n[\s\S]*?\n---\n?/);
+    if (fm) { out.push({ kind: 'frontmatter', text: fm[0].replace(/\n$/, '') }); rest = text.slice(fm[0].length); }
+    var lines = rest.split('\n'), cur = [], fence = null;
+    var flush = function () { var t = cur.join('\n').trim(); if (t) out.push({ kind: blockKind(t), text: t }); cur = []; };
+    lines.forEach(function (line) {
+      var f = line.match(/^[ \t]*(`{3,}|~{3,})/);
+      if (fence) { cur.push(line); if (f && f[1][0] === fence) { fence = null; flush(); } return; }
+      if (f) { flush(); fence = f[1][0]; cur.push(line); return; }
+      if (!line.trim()) { flush(); return; }
+      cur.push(line);
+    });
+    flush();
+    return out.slice(0, 500);
+  }
+  function blockKind(text) {
+    var t = String(text || '');
+    if (/^#{1,6}[ \t]/.test(t)) return 'heading';
+    if (/^[ \t]*(`{3,}|~{3,})/.test(t)) return 'code';
+    if (/^<[A-Z][A-Za-z0-9]*/.test(t)) return 'component';
+    if (/^[ \t]*[-*+] \[[ xX]\]/.test(t)) return 'task';
+    if (/^[ \t]*[-*+] /.test(t)) return 'list';
+    if (/^>/.test(t)) return 'quote';
+    if (/^!\[|^<img/i.test(t)) return 'media';
+    return 'text';
+  }
+  function joinBlocks(blocks) {
+    return (Array.isArray(blocks) ? blocks : [])
+      .map(function (b) { return b && typeof b.text === 'string' ? b.text.trim() : ''; })
+      .filter(Boolean).join('\n\n') + '\n';
+  }
+  function moveBlock(blocks, from, to) {
+    var rows = (Array.isArray(blocks) ? blocks : []).slice();
+    if (from < 0 || from >= rows.length || to < 0 || to >= rows.length || from === to) return rows;
+    var item = rows.splice(from, 1)[0];
+    rows.splice(to, 0, item);
+    return rows;
+  }
+
   /* ---------- overlay UI (insert menu / portfolio export / phone dock) ---------- */
 
   function el(tag, className, text) {
@@ -1420,6 +1464,74 @@
     document.body.style.overflow = existing._previousOverflow || '';
     existing.parentNode.removeChild(existing);
     if (target && target.focus && document.contains(target)) target.focus();
+  }
+
+  function openBlockEditor(options) {
+    var opts = options || {};
+    var blocks = splitBlocks(opts.source || '');
+    var shown = 60; // lazy render: big docs stay fast on phone
+    openOverlay('Blocks', 'Drag or use arrows to reorder. Edit any block, then Apply — raw MD/MDX stays the source of truth.', function (body, close) {
+      var list = el('div', 'inkforge-blocks');
+      var more = el('button', 'inkforge-btn inkforge-btn--ghost', 'Show more blocks');
+      more.type = 'button';
+      function render() {
+        list.textContent = '';
+        blocks.slice(0, shown).forEach(function (block, i) {
+          var row = el('div', 'inkforge-block');
+          row.draggable = true;
+          row.addEventListener('dragstart', function (e) { e.dataTransfer.setData('text/plain', String(i)); });
+          row.addEventListener('dragover', function (e) { e.preventDefault(); });
+          row.addEventListener('drop', function (e) {
+            e.preventDefault();
+            var from = Number(e.dataTransfer.getData('text/plain'));
+            blocks = moveBlock(blocks, from, i); render();
+          });
+          var head = el('div', 'inkforge-block__head');
+          head.appendChild(el('span', 'inkforge-block__kind', '⠿ ' + block.kind));
+          [['↑', i - 1, 'Move block up'], ['↓', i + 1, 'Move block down']].forEach(function (cfg) {
+            var b = el('button', 'inkforge-block__move', cfg[0]);
+            b.type = 'button'; b.setAttribute('aria-label', cfg[2]);
+            b.disabled = cfg[1] < 0 || cfg[1] >= blocks.length;
+            b.addEventListener('click', function () { blocks = moveBlock(blocks, i, cfg[1]); render(); });
+            head.appendChild(b);
+          });
+          var area = document.createElement('textarea');
+          area.className = 'inkforge-block__text';
+          area.value = block.text;
+          area.rows = Math.min(8, Math.max(1, block.text.split('\n').length));
+          area.setAttribute('aria-label', block.kind + ' block ' + (i + 1));
+          area.addEventListener('input', function () { block.text = area.value; block.kind = blockKind(area.value); });
+          row.appendChild(head); row.appendChild(area);
+          list.appendChild(row);
+        });
+        more.hidden = blocks.length <= shown;
+        more.textContent = 'Show more blocks (' + Math.min(shown, blocks.length) + '/' + blocks.length + ')';
+      }
+      more.addEventListener('click', function () { shown += 60; render(); });
+      var actions = el('div', 'inkforge-blocks__actions');
+      var addText = el('button', 'inkforge-btn inkforge-btn--ghost', '+ Text');
+      addText.type = 'button';
+      addText.addEventListener('click', function () { blocks.push({ kind: 'text', text: 'New block' }); shown = blocks.length; render(); });
+      var addComp = el('button', 'inkforge-btn inkforge-btn--ghost', '/ Component');
+      addComp.type = 'button';
+      addComp.addEventListener('click', function () {
+        if (typeof opts.onComponent === 'function') {
+          opts.onComponent(function (snippet) {
+            blocks.push({ kind: 'component', text: snippet.trim() });
+            openBlockEditor({ source: joinBlocks(blocks), onApply: opts.onApply, onComponent: opts.onComponent });
+          });
+        }
+      });
+      var apply = el('button', 'inkforge-btn inkforge-btn--primary', 'Apply blocks');
+      apply.type = 'button';
+      apply.addEventListener('click', function () {
+        if (typeof opts.onApply === 'function') opts.onApply(joinBlocks(blocks));
+        close();
+      });
+      actions.appendChild(addText); actions.appendChild(addComp); actions.appendChild(apply);
+      body.appendChild(actions); body.appendChild(list); body.appendChild(more);
+      render();
+    });
   }
 
   function openInsertMenu(onInsert) {
@@ -1842,6 +1954,11 @@
     encodeHandoff: encodeHandoff,
     decodeHandoff: decodeHandoff,
     slugify: slugify,
+    splitBlocks: splitBlocks,
+    joinBlocks: joinBlocks,
+    moveBlock: moveBlock,
+    blockKind: blockKind,
+    openBlockEditor: openBlockEditor,
     openInsertMenu: openInsertMenu,
     openPortfolioExport: openPortfolioExport,
     closeOverlay: closeOverlay
