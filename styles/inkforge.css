@@ -1462,3 +1462,11 @@ html, body { overflow-x: clip; }
 }
 .toast-wrap { z-index: 130; }
 @media print { .toast-wrap { display: none !important; } }
+
+/* Human-eye next4: landscape phone dock was 50px + label over a
+   ~360px-tall writing surface; compact icon-only, still 44px. */
+@media (max-height: 500px) and (orientation: landscape) and (max-width: 1024px) {
+  .inkforge-dock__btn { min-height: 44px; }
+  .inkforge-dock__label { display: none; }
+  .pane-header { padding-block: 2px; }
+}

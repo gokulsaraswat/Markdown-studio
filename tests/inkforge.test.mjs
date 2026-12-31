@@ -170,7 +170,7 @@ check('PWA shell: viewport-fit, install metas, manifest, safe-area, SW', () => {
   const css = readFileSync(new URL('../styles/inkforge.css', import.meta.url), 'utf8');
   for (const inset of ['top', 'right', 'bottom', 'left']) assert.match(css, new RegExp('safe-area-inset-' + inset));
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
   assert.match(sw, /manifest\.webmanifest/);
 });
 
@@ -252,7 +252,7 @@ check('v2.3 lazy auth, MDX validity, comment/bare-image/title fixes', () => {
   assert.match(html, /params\.has\('code'\)/);
   assert.match(html, /property="og:title"/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
   assert.match(InkForge.transformMdx('<Image src="diagram.png" alt="D" />'), /mdx-card--image/);
   assert.equal(InkForge.transformMdx('<!-- <Callout>x</Callout> -->'), '<!-- <Callout>x</Callout> -->');
   assert.equal(InkForge.buildPortfolioExport('# **Bold** [Link](https://x.com) Title\n\npara', 'x.md').frontmatter.slug, 'bold-link-title');
@@ -350,7 +350,7 @@ check('v2.7 export CSS breakout, SW range/own-cache, size caps, backup validatio
   assert.match(app, /patch5NormalizeEditorFontSize\(state\.editorFontSize\)/);
   assert.match(app, /\['studio', 'paper', 'midnight', 'terminal'\]/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
   assert.match(sw, /headers\.has\('range'\)/);
   assert.doesNotMatch(sw, /caches\.match\(request\)/);
 });
@@ -389,7 +389,7 @@ check('v2.8 scanner/export/search/SW: fence-in-component, depth, escaping, unico
   const auth = readFileSync(new URL('../js/auth.js', import.meta.url), 'utf8');
   assert.match(auth, /parsedAvatar\.username/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
   assert.match(sw, /htmlForAsset/);
   assert.match(sw, /status: 404/);
 });
@@ -444,7 +444,7 @@ check('v3.0 class-redress/custom-css-url/proto-maps/frontmatter/hindi-slug/entit
   assert.match(auth, /lastRenderKey/); // token refresh must not drop focus
   assert.match(auth, /aria-expanded/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
   // Empty frontmatter is frontmatter, not body text.
   assert.equal(InkForge.parseFrontmatter('---\n---\n# Hi').hasFrontmatter, true);
   assert.equal(InkForge.parseFrontmatter('---\n---\n# Hi').body, '# Hi');
@@ -493,7 +493,7 @@ check('v3.1 slug/excerpt caps, embed id caps, publish-check gaps, anchor ids, SW
   const ink = readFileSync(new URL('../js/inkforge.js', import.meta.url), 'utf8');
   assert.match(ink, /previousFocus\.focus\(\)/); // fallback copy restores focus
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
   assert.doesNotMatch(sw, /cache\.add\(/); // precache validates content-type
 });
 
@@ -509,7 +509,7 @@ check('v3.2 auth/SW/stats guards', () => {
   assert.match(app, /\\p\{L\}\\p\{N\}\\p\{M\}_/); // Hindi words count whole
   assert.match(app, /isNaN\(date\.getTime\(\)\)/); // invalid stored dates not rendered raw
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
   assert.match(sw, /registration\.scope/); // shell path is exact scope, not any folder
   assert.doesNotMatch(sw, /pathname\.endsWith\('\/'\)/);
   assert.match(sw, /!url\.search/); // query variants cannot poison the asset cache
@@ -540,7 +540,7 @@ check('v3.3 publish/sanitizer/auth/SW guards', () => {
   assert.match(auth, /localhost\|local\|internal/); // private avatar hosts rejected
   assert.match(auth, /previousUserId/); // account switch reloads access
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
   assert.match(sw, /shell precache failed/); // failed shell keeps old SW/cache
   assert.match(sw, /Promise\.allSettled/); // activate claims despite delete failure
   assert.match(sw, /!response\.redirected/); // redirected responses never cached
@@ -557,7 +557,7 @@ check('v3.4 settings/snapshot/css/mermaid/parity/SW/print guards', () => {
   assert.match(app, /levelIndex/); // mermaid RL/BT sparse levels
   assert.match(app, /MAX_RECENT_SNAPSHOT_CHARS \? entry\.markdown : null/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
   assert.match(sw, /critical\.every/); // index-only precache must not activate
   const auth = readFileSync(new URL('../js/auth.js', import.meta.url), 'utf8');
   assert.match(auth, /withTimeout\(client\.auth\.getUserIdentities\(\), 8000\)/);
@@ -575,7 +575,7 @@ check('v3.4 settings/snapshot/css/mermaid/parity/SW/print guards', () => {
 
 check('v3.5 SW/auth-return/handoff/image-host/spotify-intl/dialog-race guards', () => {
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
   assert.match(sw, /response\.status >= 500/); // 5xx shell falls back to cached shell
   assert.match(sw, /scopePath \+ '404\.html'/); // direct 404.html is 200, unknown is 404
   assert.match(sw, /!isPage \|\| \/text/); // precached pages must be HTML
@@ -602,7 +602,7 @@ check('v3.5 SW/auth-return/handoff/image-host/spotify-intl/dialog-race guards', 
 
 check('v3.6 image-host completeness, preview caps, export fidelity, SW v36', () => {
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
   // Single-label/.home/.corp/.intranet/TEST-NET image hosts probe LAN DNS
   // exactly like the .lan forms v3.5 rejected.
   for (const src of ['https://nas/x.png', 'https://box.home/x.png', 'https://box.corp/x.png',
@@ -628,7 +628,7 @@ check('v3.6 image-host completeness, preview caps, export fidelity, SW v36', () 
 
 check('v3.7 v6 image hosts, embed variants, block scalars, decimal parity, SW v37', () => {
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
   assert.match(sw, /only-if-cached/);
   assert.match(sw, /cached && !url\.search/); // ?v= variant never gets stale canonical
   // Public v6 images render; special-use v6 / port 0 / reserved TLDs do not.
@@ -762,7 +762,7 @@ check('v4.1 insights summary + characters/sentences, SW v54', () => {
   const ink = readFileSync(new URL('../js/inkforge.js', import.meta.url), 'utf8');
   assert.match(ink, /Copy insights summary/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
 });
 
 check('v4.2 copy outline, SW v54', () => {
@@ -772,7 +772,7 @@ check('v4.2 copy outline, SW v54', () => {
   const ink = readFileSync(new URL('../js/inkforge.js', import.meta.url), 'utf8');
   assert.match(ink, /Copy outline/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
 });
 
 check('v4.3 component inventory parity + copy action, SW v54', () => {
@@ -785,7 +785,7 @@ check('v4.3 component inventory parity + copy action, SW v54', () => {
   const ink = readFileSync(new URL('../js/inkforge.js', import.meta.url), 'utf8');
   assert.match(ink, /Copy component inventory/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
 });
 
 check('v4.4 link inventory parity + copy action, SW v54', () => {
@@ -799,7 +799,7 @@ check('v4.4 link inventory parity + copy action, SW v54', () => {
   const ink = readFileSync(new URL('../js/inkforge.js', import.meta.url), 'utf8');
   assert.match(ink, /Copy links list/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
 });
 
 check('v4.5 phone one-line toolbar, SW v54', () => {
@@ -811,7 +811,7 @@ check('v4.5 phone one-line toolbar, SW v54', () => {
   assert.match(v45, /min-height: 44px/);
   assert.match(v45, /prefers-reduced-motion/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
 });
 
 check('v5 MD/MDX mode + de-box phone layer, SW v54', () => {
@@ -829,7 +829,7 @@ check('v5 MD/MDX mode + de-box phone layer, SW v54', () => {
   assert.ok(v5); assert.match(v5, /brand-subtitle, .brand-meta \{ display: none; \}/);
   assert.match(v5, /inkforge-rise/); assert.match(v5, /prefers-reduced-motion/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
 });
 
 check('v5.1 adaptive phone write/preview + live header toggle, SW v54', () => {
@@ -843,7 +843,7 @@ check('v5.1 adaptive phone write/preview + live header toggle, SW v54', () => {
   assert.ok(v51); assert.match(v51, /focus-editor .pane--preview \{ display: none/);
   assert.match(v51, /max-width: 1024px/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
 });
 
 check('v6 block editor split/move/join + live Blocks button, SW v54', () => {
@@ -859,7 +859,7 @@ check('v6 block editor split/move/join + live Blocks button, SW v54', () => {
   const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
   assert.match(app.slice(app.lastIndexOf('renderHeader = function')), /key: 'blocks'/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
 });
 
 
@@ -885,7 +885,7 @@ check('v6.1 Notion blocks: component/table intact, turn/duplicate/insert, trunca
   const css = readFileSync(new URL('../styles/inkforge.css', import.meta.url), 'utf8');
   assert.match(css, /pane-single\.focus-preview \.pane--editor/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
 });
 
 
@@ -959,7 +959,7 @@ check('human-eye: MD|MDX toggle truthful, laptop split stays, phone topbar fits'
   assert.match(css3, /\.topbar-doc-copy \{ display: none; \}/);
   assert.match(css3, /min-width: 761px\) and \(max-width: 1180px\)/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
 });
 
 
@@ -972,7 +972,7 @@ check('pre-paint prefs/lang RTL, Spotify artist, findbar search semantics, SW v5
   const ink = readFileSync(new URL('../js/inkforge.js', import.meta.url), 'utf8');
   assert.match(ink, /episode\|show\|artist/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
 });
 
 check('human-eye next: touch block drag, slash fits phone, SW v57', () => {
@@ -985,14 +985,14 @@ check('human-eye next: touch block drag, slash fits phone, SW v57', () => {
   const css = readFileSync(new URL('../styles/inkforge.css', import.meta.url), 'utf8');
   assert.match(css, /\.slash-menu__list \{ max-height: min\(288px, 38dvh\)/);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
 });
 
 check('human-eye next2: dvh frame/modals, phone writing height, findbar one line, SW v58', () => {
   const css = readFileSync(new URL('../styles/inkforge.css', import.meta.url), 'utf8');
   for (const k of ['height: calc(100dvh - 16px)', 'max-height: min(88dvh', '.workspace-wrap { padding-bottom: 0; }', '.findbar { flex-wrap: nowrap; overflow-x: auto;', '.selection-toolbar { flex-wrap: nowrap;']) assert.ok(css.includes(k), k);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
 });
 
 check('human-eye next3: block lazy-boundary focus, swipe surfaces, typing shortcuts, SW v59', () => {
@@ -1004,7 +1004,19 @@ check('human-eye next3: block lazy-boundary focus, swipe surfaces, typing shortc
   const css = readFileSync(new URL('../styles/inkforge.css', import.meta.url), 'utf8');
   for (const k of ['.toolbar-panel--patch8 { max-height: min(66dvh', '.view-segment__btn, .toolbar-btn', '.toast-wrap { z-index: 130; }']) assert.ok(css.includes(k), k);
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v59/);
+  assert.match(sw, /markdown-studio-shell-v60/);
 });
 
-console.log(`\n${passed}/56 InkForge checks passed`);
+
+check('human-eye next4: divider RTL+aria truth, block drag cancel, shortcut fields, landscape dock, SW v60', () => {
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  for (const k of ["ratio = 100 - ratio", 'dirSign', "'aria-valuemin': 38", "'aria-valuemax': 74", "closest('.editor-textarea, .inkforge-block__text')"]) assert.ok(app.includes(k), k);
+  const ink = readFileSync(new URL('../js/inkforge.js', import.meta.url), 'utf8');
+  for (const k of ['function onCancel() { onUp(true); }', "addEventListener('mouseup', function () { row.draggable = false; })"]) assert.ok(ink.includes(k), k);
+  const css = readFileSync(new URL('../styles/inkforge.css', import.meta.url), 'utf8');
+  assert.match(css, /orientation: landscape\) and \(max-width: 1024px\)[\s\S]*\.inkforge-dock__label \{ display: none; \}/);
+  const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+  assert.match(sw, /markdown-studio-shell-v60/);
+});
+
+console.log(`\n${passed}/57 InkForge checks passed`);

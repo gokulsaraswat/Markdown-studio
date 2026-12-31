@@ -4732,6 +4732,11 @@
         if (event.key === '?' && !typing) { self.setState({ shortcutsOpen: true }); return; }
         if (!event.altKey || event.ctrlKey || event.metaKey) return;
         var k = String(event.key || '').toLowerCase();
+        // Writing flow (editor/block text) keeps Alt+B/W/V; other
+        // fields (findbar, title, search) must not be yanked away.
+        var writing = event.target && event.target.closest &&
+          event.target.closest('.editor-textarea, .inkforge-block__text');
+        if (typing && !writing && (k === 'b' || k === 'w' || k === 'v')) return;
         if (k === 'b') { event.preventDefault(); self.openBlockEditor(); }
         else if (k === 'w') { event.preventDefault(); self.setPaneSingle('editor'); }
         else if (k === 'v') { event.preventDefault(); self.setPaneSingle('preview'); }
@@ -8312,6 +8317,9 @@
     }
     var rect = this.layoutRef.getBoundingClientRect();
     var ratio = ((event.clientX - rect.left) / rect.width) * 100;
+    // RTL: editor is the first (right-hand) column, so the ratio is
+    // measured from the right or the divider runs away from the finger.
+    if (document.documentElement.dir === 'rtl') ratio = 100 - ratio;
     this.setState({ splitRatio: clamp(ratio, PATCH6_MIN_SPLIT, PATCH6_MAX_SPLIT), dividerHover: true });
   };
 
@@ -8321,8 +8329,11 @@
   MarkdownStudioApp.prototype.handleDividerKeyDown = function (event) {
     var step = event.shiftKey ? 10 : 2;
     var ratio = Number(this.state.splitRatio) || PATCH6_DEFAULT_SPLIT_RATIO;
-    if (event.key === 'ArrowLeft') ratio -= step;
-    else if (event.key === 'ArrowRight') ratio += step;
+    // RTL: ArrowLeft moves the divider left, widening the editor
+    // (first/right column); LTR ArrowLeft narrows it.
+    var dirSign = document.documentElement.dir === 'rtl' ? -1 : 1;
+    if (event.key === 'ArrowLeft') ratio -= step * dirSign;
+    else if (event.key === 'ArrowRight') ratio += step * dirSign;
     else if (event.key === 'Home') ratio = PATCH6_MIN_SPLIT;
     else if (event.key === 'End') ratio = PATCH6_MAX_SPLIT;
     else if (event.key === 'Enter') { event.preventDefault(); this.resetSplitRatio(); return; }
@@ -12610,9 +12621,9 @@
               role: 'separator',
               'aria-orientation': 'vertical',
               'aria-label': 'Resize editor and preview panes. Arrow keys adjust, Enter resets.',
-              'aria-valuemin': 42,
-              'aria-valuemax': 78,
-              'aria-valuenow': Math.round(Number(this.state.splitRatio) || 66),
+              'aria-valuemin': 38,
+              'aria-valuemax': 74,
+              'aria-valuenow': Math.min(74, Math.max(38, Math.round(Number(this.state.splitRatio) || 62))),
               onMouseEnter: this.handleDividerMouseEnter.bind(this),
               onMouseLeave: this.handleDividerMouseLeave.bind(this),
               onDoubleClick: this.handleDividerDoubleClick.bind(this),

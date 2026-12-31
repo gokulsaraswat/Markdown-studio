@@ -1598,6 +1598,9 @@
           // Drag starts from the handle only: whole-row draggable broke
           // text selection/editing inside the block on laptop.
           handle.addEventListener('mousedown', function () { row.draggable = true; });
+          // A plain click (no drag) left the row draggable forever,
+          // hijacking later text selection inside the block.
+          handle.addEventListener('mouseup', function () { row.draggable = false; });
           // Touch/pen: HTML5 drag never fires, so the handle itself
           // drags (Notion-style). Mouse keeps native drag above.
           handle.addEventListener('pointerdown', function (e) {
@@ -1620,17 +1623,20 @@
                 if (hit) target = j;
               });
             }
-            function onUp() {
+            function onUp(cancelled) {
               document.removeEventListener('pointermove', onMove);
               document.removeEventListener('pointerup', onUp);
-              document.removeEventListener('pointercancel', onUp);
+              document.removeEventListener('pointercancel', onCancel);
               rows().forEach(function (r) { r.classList.remove('is-drop-target'); });
               row.classList.remove('is-dragging');
-              if (moved && target !== i) { blocks = moveBlock(blocks, i, target); focusIndex = target; render(); }
+              // pointercancel (OS gesture/scroll takeover) is not a
+              // drop: the block must stay where it was.
+              if (!cancelled && moved && target !== i) { blocks = moveBlock(blocks, i, target); focusIndex = target; render(); }
             }
+            function onCancel() { onUp(true); }
             document.addEventListener('pointermove', onMove, { passive: false });
             document.addEventListener('pointerup', onUp);
-            document.addEventListener('pointercancel', onUp);
+            document.addEventListener('pointercancel', onCancel);
           });
           row.addEventListener('dragstart', function (e) {
             e.dataTransfer.setData('text/plain', String(i));
