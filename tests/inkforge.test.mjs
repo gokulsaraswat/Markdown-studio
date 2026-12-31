@@ -170,8 +170,23 @@ check('PWA shell: viewport-fit, install metas, manifest, safe-area, SW', () => {
   const css = readFileSync(new URL('../styles/inkforge.css', import.meta.url), 'utf8');
   for (const inset of ['top', 'right', 'bottom', 'left']) assert.match(css, new RegExp('safe-area-inset-' + inset));
   const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  assert.match(sw, /markdown-studio-shell-v17/);
+  assert.match(sw, /markdown-studio-shell-v18/);
   assert.match(sw, /manifest\.webmanifest/);
 });
 
-console.log(`\n${passed}/13 InkForge checks passed`);
+check('design v2: dark soft-green default, flat canvas, no nested boxes', () => {
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  assert.match(app, /value: 'emerald', label: 'Emerald' \},\n    \{ value: 'sky'/); // emerald is default preset
+  assert.match(app, /designV2/); // one-time migration, settings stay editable after
+  const css = readFileSync(new URL('../styles/inkforge.css', import.meta.url), 'utf8');
+  const v2 = css.split('DESIGN OVERHAUL v2')[1];
+  assert.ok(v2, 'overhaul layer present');
+  assert.match(v2, /\.app-frame \{[\s\S]*?border-radius: 0/);
+  assert.match(v2, /\.pane \{[\s\S]*?box-shadow: none/);
+  assert.match(v2, /\.preview-sheet \{[\s\S]*?border: 0/);
+  assert.match(v2, /@media \(max-width: 760px\)/);
+  assert.match(v2, /font-size: 16px/); // phone editor, no iOS zoom
+  assert.doesNotMatch(v2, /#0ea5e9|#4f46e5|radial-gradient/); // no sky/indigo dirt
+});
+
+console.log(`\n${passed}/14 InkForge checks passed`);

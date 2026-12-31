@@ -9,9 +9,9 @@
   var MAX_RECENT_SNAPSHOT_CHARS = 120000;
 
   var THEME_PRESETS = [
+    { value: 'emerald', label: 'Emerald' },
     { value: 'sky', label: 'Sky blue' },
-    { value: 'violet', label: 'Violet' },
-    { value: 'emerald', label: 'Emerald' }
+    { value: 'violet', label: 'Violet' }
   ];
 
   var UTILITY_TABS = [
@@ -1270,10 +1270,11 @@
 
     var persisted = readStoredSettings();
     var prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    var theme = persisted.theme || (prefersDark ? 'dark' : 'light');
+    var designV2 = persisted.designV2 === true;
+    var theme = designV2 ? (persisted.theme || 'dark') : 'dark';
     var markdown = typeof persisted.markdown === 'string' ? persisted.markdown : DEFAULT_MARKDOWN;
     var tabSize = Number(persisted.tabSize);
-    var themePreset = normalizeThemePreset(persisted.themePreset);
+    var themePreset = designV2 ? normalizeThemePreset(persisted.themePreset) : 'emerald';
     var recentDocuments = normalizeRecentDocuments(persisted.recentDocuments);
     var restoredSession = typeof persisted.markdown === 'string' && persisted.markdown.length > 0;
     var insights = computeDocumentInsights(markdown);
@@ -1558,7 +1559,8 @@
         focusMode: this.state.focusMode,
         tabSize: this.state.tabSize,
         utilitySidebarTab: this.state.utilitySidebarTab,
-        recentDocuments: this.state.recentDocuments
+        recentDocuments: this.state.recentDocuments,
+        designV2: true
       };
 
       if (this.state.autosaveEnabled) {
@@ -6985,8 +6987,8 @@
       return;
     }
     this.setState({
-      theme: 'light',
-      themePreset: 'sky',
+      theme: 'dark',
+      themePreset: 'emerald',
       splitRatio: 50,
       wrapEnabled: false,
       autosaveEnabled: true,
@@ -7856,8 +7858,8 @@
       return;
     }
     this.setState({
-      theme: 'light',
-      themePreset: 'sky',
+      theme: 'dark',
+      themePreset: 'emerald',
       splitRatio: PATCH6_DEFAULT_SPLIT_RATIO,
       wrapEnabled: false,
       autosaveEnabled: true,
@@ -9631,8 +9633,8 @@
       return;
     }
     this.setState({
-      theme: 'light',
-      themePreset: 'sky',
+      theme: 'dark',
+      themePreset: 'emerald',
       splitRatio: PATCH6_DEFAULT_SPLIT_RATIO,
       wrapEnabled: false,
       autosaveEnabled: true,
@@ -10237,8 +10239,8 @@
       return;
     }
     this.setState({
-      theme: 'light',
-      themePreset: 'sky',
+      theme: 'dark',
+      themePreset: 'emerald',
       splitRatio: PATCH6_DEFAULT_SPLIT_RATIO,
       wrapEnabled: false,
       autosaveEnabled: true,

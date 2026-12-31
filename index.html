@@ -22,7 +22,7 @@
       (function () {
         try {
           var saved = JSON.parse(localStorage.getItem('markdown-studio-local:v1') || '{}');
-          var theme = saved.theme || ((window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light');
+          var theme = saved.designV2 ? (saved.theme || 'dark') : 'dark';
           if (theme === 'dark') {
             document.documentElement.classList.add('dark');
           }

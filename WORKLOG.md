@@ -3,6 +3,16 @@
 Master status of all repos: platform/docs/WORKLOG.md (see docs/PLATFORM-DOCS.md). Update this file after every step.
 
 ## Current state
+- 2026-12-31 DESIGN OVERHAUL v2 (SW v18): Ft "very dirty/ganda, boxy". Root cause: app.css sky-blue
+  SaaS gradients + nested rounded cards (frame 30px > pane 22px > preview-sheet 18px > chips) +
+  shadows everywhere + default accent preset 'sky'. Fix: overhaul layer at end of styles/inkforge.css —
+  one flat solid canvas (no frame/pane/sheet boxes), hairlines only, every card class = hairline row,
+  glass ONLY topbar/toolbar/dock/sheets/modals, icon-first (subtitles/meta/hints hidden, phone toolbar
+  labels hide when icon present), phone-first (44px targets, 16px editor, bottom-sheet modals, centred
+  pill dock, gutter hidden ≤380px), tablet split, laptop sidebar as flat rail. Default = dark +
+  emerald via one-time designV2 migration (Settings accent/theme stay editable after; sky/violet kept
+  as choices). Fixed app.css ≤860px forcing 860px-tall workspace + page scroll on phones. Tests 14/14
+  (added design-v2 regression). NOT screenshot-verified (no browser in subagent) — parent to verify.
 - 2026-12-31 PWA phone polish (SW v17): viewport-fit=cover + mobile-web-app-capable/apple title metas,
   safe-area top/left/right/bottom on phone topbar/dock/sheets, 100dvh shell, manifest id/lang/display_override,
   iOS Share>Add to Home Screen install hint (no beforeinstallprompt on iOS), SW navigate cache awaited and
