@@ -1573,7 +1573,7 @@
     var blocks = splitBlocks(opts.source || '');
     var truncated = blocksTruncated(opts.source || '');
     var shown = Math.max(60, Math.min(blocks.length, (opts.shown || 60))); // lazy render: big docs stay fast on phone
-    openOverlay('Blocks', 'Drag ⠿ or Alt+↑/↓ to reorder · + adds below · / inserts a component · Apply keeps raw MD/MDX as source of truth.', function (body, close) {
+    openOverlay('Blocks', 'Drag ⠿ (touch too) or Alt+↑/↓ to reorder · + adds below · / inserts a component · Apply keeps raw MD/MDX as source of truth.', function (body, close) {
       var list = el('div', 'inkforge-blocks');
       var more = el('button', 'inkforge-btn inkforge-btn--ghost', 'Show more blocks');
       more.type = 'button';
@@ -1598,7 +1598,40 @@
           // Drag starts from the handle only: whole-row draggable broke
           // text selection/editing inside the block on laptop.
           handle.addEventListener('mousedown', function () { row.draggable = true; });
-          handle.addEventListener('touchstart', function () { row.draggable = false; }, { passive: true });
+          // Touch/pen: HTML5 drag never fires, so the handle itself
+          // drags (Notion-style). Mouse keeps native drag above.
+          handle.addEventListener('pointerdown', function (e) {
+            if (e.pointerType === 'mouse') return;
+            var startY = e.clientY, target = i, moved = false;
+            row.classList.add('is-dragging');
+            function rows() { return list.querySelectorAll('.inkforge-block'); }
+            function onMove(ev) {
+              if (Math.abs(ev.clientY - startY) > 6) moved = true;
+              if (!moved) return;
+              ev.preventDefault();
+              var sheet = list.closest('.inkforge-sheet');
+              if (sheet) { var sr = sheet.getBoundingClientRect();
+                if (ev.clientY < sr.top + 56) sheet.scrollTop -= 14;
+                else if (ev.clientY > sr.bottom - 56) sheet.scrollTop += 14; }
+              rows().forEach(function (r, j) {
+                var rect = r.getBoundingClientRect();
+                var hit = ev.clientY >= rect.top && ev.clientY <= rect.bottom;
+                r.classList.toggle('is-drop-target', hit && j !== i);
+                if (hit) target = j;
+              });
+            }
+            function onUp() {
+              document.removeEventListener('pointermove', onMove);
+              document.removeEventListener('pointerup', onUp);
+              document.removeEventListener('pointercancel', onUp);
+              rows().forEach(function (r) { r.classList.remove('is-drop-target'); });
+              row.classList.remove('is-dragging');
+              if (moved && target !== i) { blocks = moveBlock(blocks, i, target); focusIndex = target; render(); }
+            }
+            document.addEventListener('pointermove', onMove, { passive: false });
+            document.addEventListener('pointerup', onUp);
+            document.addEventListener('pointercancel', onUp);
+          });
           row.addEventListener('dragstart', function (e) {
             e.dataTransfer.setData('text/plain', String(i));
             e.dataTransfer.effectAllowed = 'move';

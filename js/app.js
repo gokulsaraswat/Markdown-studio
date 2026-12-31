@@ -9667,7 +9667,7 @@
     }
     var viewport = this.editorRef.clientHeight || 0;
     var top = EDITOR_PADDING_Y + ((this.state.currentLine - 1) * EDITOR_LINE_HEIGHT) - this.editorRef.scrollTop + EDITOR_LINE_HEIGHT + 10;
-    return clamp(top, 16, Math.max(16, viewport - 220));
+    return clamp(top, 16, Math.max(16, viewport - Math.min(400, Math.max(220, viewport * 0.62))));
   };
 
   MarkdownStudioApp.prototype.toggleTypewriterMode = function () {
@@ -10075,14 +10075,13 @@
         return;
       }
       if (items.length) {
-        if (event.key === 'ArrowDown') {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           maybePreventDefault(event);
-          this.setState({ slashSelectedIndex: (currentIndex + 1) % items.length });
-          return;
-        }
-        if (event.key === 'ArrowUp') {
-          maybePreventDefault(event);
-          this.setState({ slashSelectedIndex: (currentIndex - 1 + items.length) % items.length });
+          var delta = event.key === 'ArrowDown' ? 1 : -1;
+          this.setState({ slashSelectedIndex: (currentIndex + delta + items.length) % items.length }, function () {
+            var active = document.querySelector('.slash-menu__item.is-active');
+            if (active) active.scrollIntoView({ block: 'nearest' });
+          });
           return;
         }
         if (event.key === 'Enter' || event.key === 'Tab') {

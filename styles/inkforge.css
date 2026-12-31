@@ -1412,3 +1412,15 @@ html, body { overflow-x: clip; }
   .topbar-actions > * { flex: 0 0 auto; }
   .topbar-left, .topbar-center { flex: 0 0 auto; min-width: 0; }
 }
+
+/* Human-eye next: slash menu fits phone keyboard height, 48px rows;
+   touch block-drag target/dragging states stay visible. */
+@media (max-width: 760px) {
+  .slash-menu { left: 10px; right: 10px; max-width: none; }
+  .slash-menu__list { max-height: min(288px, 38dvh); overscroll-behavior: contain; }
+  .slash-menu__item { min-height: 48px; align-items: center; }
+  .slash-menu__subtitle { display: none; }
+}
+.inkforge-block.is-dragging { box-shadow: 0 10px 28px rgb(0 0 0 / 28%); }
+@media (prefers-reduced-motion: reduce) { .slash-menu__item { transition: none; } }
+@media print { .slash-menu { display: none !important; } }
