@@ -4648,10 +4648,25 @@
     try { return window.localStorage.getItem('inkforge_notifications') === 'on'; } catch (e) { return false; }
   };
   MarkdownStudioApp.prototype.toggleNotifications = function () {
+    var self = this;
     var next = !this.notificationsOn();
-    try { window.localStorage.setItem('inkforge_notifications', next ? 'on' : 'off'); } catch (e) { /* private mode */ }
-    this.setState({ notifyOn: next });
-    this.showToast(next ? 'Notifications on ✦' : 'Notifications minimal', 'success');
+    var apply = function (on) {
+      try { window.localStorage.setItem('inkforge_notifications', on ? 'on' : 'off'); } catch (e) { /* private mode */ }
+      self.setState({ notifyOn: on });
+      self.showToast(on ? 'Notifications on ✦' : 'Notifications minimal', 'success');
+    };
+    // Bell must not claim on when the browser blocks notifications.
+    if (next && 'Notification' in window && Notification.permission === 'denied') {
+      this.showToast('Notifications are blocked in the browser — bell stays off.', 'error'); return;
+    }
+    if (next && 'Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().then(function (p) {
+        if (p === 'granted') apply(true);
+        else self.showToast('Notifications not allowed — bell stays off.', 'error');
+      }).catch(function () { apply(true); });
+      return;
+    }
+    apply(next);
   };
   MarkdownStudioApp.prototype.handlePaneTouchStart = function (event) {
     var t = event.changedTouches && event.changedTouches[0];
@@ -4685,6 +4700,8 @@
   MarkdownStudioApp.prototype.colourTheme = function () {
     var id = 'mint';
     try { id = window.localStorage.getItem('inkforge_colour') || 'mint'; } catch (e) { /* private */ }
+    var known = ((window.InkForge && window.InkForge.COLOUR_THEMES) || []).some(function (t) { return t.id === id; });
+    if (!known) id = 'mint'; // restored junk must not paint a dead theme
     if (document.documentElement.dataset.colour !== id) document.documentElement.dataset.colour = id;
     return id;
   };
@@ -4713,7 +4730,8 @@
     if (!window.InkForge) return;
     var next = window.InkForge.ensureBlogFrontmatter(this.state.markdown, this.uiLang());
     if (next !== this.state.markdown) this.updateMarkdown(next);
-    this.setState({ fileName: window.InkForge.modeFileName(this.state.fileName || 'untitled.md', 'md') });
+    var blogName = window.InkForge.modeFileName(this.state.fileName || 'untitled.md', 'md');
+    this.setState({ fileName: blogName, docModeOverride: { mode: 'md', base: String(blogName).replace(/\.(md|mdx|markdown|txt)$/i, '') } });
     this.showToast('Blog draft ready — Portfolio button syncs to Studio ✎', 'success');
   };
   MarkdownStudioApp.prototype.cyclePref = function (key, values, attr, label) {
@@ -4729,6 +4747,10 @@
   MarkdownStudioApp.prototype.applyPrefs = function () {
     if (!this._shortcutBound) { this._shortcutBound = true; var self = this;
       window.addEventListener('keydown', function (event) {
+        if (event.repeat) return; // holding ?/Alt+B must not reopen sheets
+        // A modal/sheet owns the keyboard: Alt+B/W/V behind it would
+        // switch panes or stack a second sheet under the open one.
+        if (document.querySelector('.inkforge-backdrop, .modal-backdrop, .command-backdrop')) return;
         var tag = event.target && event.target.tagName;
         var typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (event.target && event.target.isContentEditable);
         if (event.key === '?' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) { self.setState({ shortcutsOpen: true }); return; }
@@ -4759,10 +4781,13 @@
     var langCode = ['en','hi','hinglish','es','fr','de','ja','ar'].indexOf(lang) > -1 ? lang : 'en';
     rootEl.lang = langCode === 'hinglish' ? 'hi' : langCode;
     rootEl.dir = langCode === 'ar' ? 'rtl' : 'ltr';
-    [['inkforge_font', 'font', 'sans'], ['inkforge_cursor', 'cursor', 'auto'], ['inkforge_motion', 'motion', 'calm']]
+    [['inkforge_font', 'font', 'sans', ['sans', 'serif', 'mono', 'rounded']],
+     ['inkforge_cursor', 'cursor', 'auto', ['auto', 'text', 'crosshair']],
+     ['inkforge_motion', 'motion', 'calm', ['calm', 'crazy', 'off']]]
       .forEach(function (cfg) {
         var v = cfg[2];
         try { v = window.localStorage.getItem(cfg[0]) || cfg[2]; } catch (e) { /* private */ }
+        if (cfg[3].indexOf(v) < 0) v = cfg[2]; // restored junk value
         if (rootEl.dataset[cfg[1]] !== v) rootEl.dataset[cfg[1]] = v;
       });
   };
@@ -4771,7 +4796,7 @@
     try { cur = window.localStorage.getItem('inkforge_offline_msg') || ''; } catch (e) { /* private */ }
     var next = window.prompt('Offline / error message (changeable anytime):', cur || 'Offline · saved here');
     if (next == null) return;
-    try { window.localStorage.setItem('inkforge_offline_msg', String(next).slice(0, 80)); } catch (e) { /* private */ }
+    try { window.localStorage.setItem('inkforge_offline_msg', String(next).trim().slice(0, 80) || 'Offline · saved here'); } catch (e) { /* private */ }
     this.setState({ prefTick: (this.state.prefTick || 0) + 1 });
   };
   MarkdownStudioApp.prototype.openInkForgeInsert = function () {
@@ -12468,14 +12493,14 @@
         e(ActionButton, { key: 'blog', onClick: this.startBlogPost, label: L.blog, compact: true, icon: '✎', title: 'Blog draft: frontmatter + language, sync via Portfolio' }),
         e(ActionButton, { key: 'colour', onClick: this.cycleColourTheme, label: 'Colour', compact: true, icon: '🎨', title: 'Colour themes (12) — tap to cycle' }),
         e(ActionButton, { key: 'lang', onClick: this.cycleLanguage, label: lang.toUpperCase(), compact: true, icon: '🌐', title: 'Language — tap to cycle English / हिन्दी / Hinglish / more' }),
-        (navigator.onLine === false ? e('button', { key: 'offline', type: 'button', className: 'inkforge-offline-pill', role: 'status', title: 'Tap to change this offline message', onClick: this.editOfflineMessage }, (function () { try { return window.localStorage.getItem('inkforge_offline_msg') || 'Offline · saved here'; } catch (err) { return 'Offline · saved here'; } })()) : null),
+        (navigator.onLine === false ? e('button', { key: 'offline', type: 'button', className: 'inkforge-offline-pill', 'aria-label': 'Offline. Activate to change this offline message', title: 'Tap to change this offline message', onClick: this.editOfflineMessage }, (function () { try { return window.localStorage.getItem('inkforge_offline_msg') || 'Offline · saved here'; } catch (err) { return 'Offline · saved here'; } })()) : null),
         (!this.state.dirty ? e('span', { key: 'saved', className: 'inkforge-saved-pill', role: 'status' }, 'Saved ✓') : null),
         e(ActionButton, { key: 'backup', onClick: this.exportWorkspaceBackup, label: 'Backup', compact: true, icon: '⤓', title: 'Manual backup: download workspace JSON' }),
         e(ActionButton, { key: 'font', onClick: function () { self.cyclePref('inkforge_font', ['sans', 'serif', 'mono', 'rounded'], 'font', 'Font'); }, label: 'Font', compact: true, icon: 'Aa', title: 'Font: sans / serif / mono / rounded' }),
         e(ActionButton, { key: 'cursor', onClick: function () { self.cyclePref('inkforge_cursor', ['auto', 'text', 'crosshair'], 'cursor', 'Cursor'); }, label: 'Cursor', compact: true, icon: '⌖', title: 'Cursor style' }),
         e(ActionButton, { key: 'motion', onClick: function () { self.cyclePref('inkforge_motion', ['calm', 'crazy', 'off'], 'motion', 'Transition'); }, label: 'Motion', compact: true, icon: '✨', title: 'Transition: calm / crazy / off (speed balanced)' }),
         e(ActionButton, { key: 'print', onClick: function () { window.print(); }, label: 'Print', compact: true, icon: '⎙', title: 'Print / PDF (Alt+P)' }),
-        e(ActionButton, { key: 'top', onClick: function () { window.scrollTo({ top: 0, behavior: 'smooth' }); if (self.previewRef) self.previewRef.scrollTo({ top: 0, behavior: 'smooth' }); if (self.editorRef) self.editorRef.scrollTo({ top: 0, behavior: 'smooth' }); }, label: 'Top', compact: true, icon: '↑', title: 'Back to top (Alt+T)' }),
+        e(ActionButton, { key: 'top', onClick: function () { var calm = (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) || document.documentElement.dataset.motion === 'off'; var beh = calm ? 'auto' : 'smooth'; window.scrollTo({ top: 0, behavior: beh }); if (self.previewRef) self.previewRef.scrollTo({ top: 0, behavior: beh }); if (self.editorRef) self.editorRef.scrollTo({ top: 0, behavior: beh }); }, label: 'Top', compact: true, icon: '↑', title: 'Back to top (Alt+T)' }),
         e(ActionButton, { key: 'notify', onClick: this.toggleNotifications, label: this.notificationsOn() ? 'Bell on' : 'Bell off', compact: true, icon: this.notificationsOn() ? '🔔' : '🔕', title: 'Notifications: off/minimal by default — tap to toggle' }),
         e(ActionButton, { key: 'theme', onClick: this.handleThemeToggle, label: this.state.theme === 'dark' ? 'Light' : 'Dark', compact: true, icon: this.state.theme === 'dark' ? '☀' : '☾', title: 'Toggle light and dark themes' })
       ])

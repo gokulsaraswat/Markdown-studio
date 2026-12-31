@@ -1578,8 +1578,11 @@
       var more = el('button', 'inkforge-btn inkforge-btn--ghost', 'Show more blocks');
       more.type = 'button';
       var focusIndex = typeof opts.focusIndex === 'number' ? opts.focusIndex : -1;
+      var focusKind = 'text'; // move/turn/drop focus their control, not the textarea (phone keyboard pop)
+      var renderedOnce = false;
       function render() {
         list.textContent = '';
+        list.classList.toggle('is-rerender', renderedOnce); renderedOnce = true;
         blocks.slice(0, shown).forEach(function (block, i) {
           var row = el('div', 'inkforge-block');
           row.dataset.index = String(i);
@@ -1588,7 +1591,7 @@
           row.addEventListener('drop', function (e) {
             e.preventDefault(); row.classList.remove('is-drop-target');
             var from = Number(e.dataTransfer.getData('text/plain'));
-            blocks = moveBlock(blocks, from, i); focusIndex = i; render();
+            blocks = moveBlock(blocks, from, i); focusIndex = i; focusKind = 'kind'; render();
           });
           var head = el('div', 'inkforge-block__head');
           var handle = el('button', 'inkforge-block__kind', '⠿ ' + block.kind);
@@ -1631,7 +1634,7 @@
               row.classList.remove('is-dragging');
               // pointercancel (OS gesture/scroll takeover) is not a
               // drop: the block must stay where it was.
-              if (!cancelled && moved && target !== i) { blocks = moveBlock(blocks, i, target); focusIndex = target; render(); }
+              if (!cancelled && moved && target !== i) { blocks = moveBlock(blocks, i, target); focusIndex = target; focusKind = 'kind'; render(); }
             }
             function onCancel() { onUp(true); }
             document.addEventListener('pointermove', onMove, { passive: false });
@@ -1655,10 +1658,10 @@
           turn.addEventListener('change', function () {
             if (!turn.value) return;
             block.text = turnBlock(block.text, turn.value);
-            block.kind = blockKind(block.text); focusIndex = i; render();
+            block.kind = blockKind(block.text); focusIndex = i; focusKind = 'turn'; render();
           });
           head.appendChild(turn);
-          [['+', 'Add block below', function () { blocks = insertBlockAfter(blocks, i); shown = Math.max(shown, i + 2); focusIndex = i + 1; render(); }],
+          [['+', 'Add block below', function () { blocks = insertBlockAfter(blocks, i); shown = Math.max(shown, i + 2); focusIndex = i + 1; focusKind = 'text'; render(); }],
            ['/', 'Insert MDX component below (sign-in)', function () {
               if (typeof opts.onComponent !== 'function') return;
               opts.onComponent(function (snippet) {
@@ -1666,12 +1669,13 @@
                 openBlockEditor({ source: joinBlocks(blocks), onApply: opts.onApply, onComponent: opts.onComponent, shown: Math.max(shown, i + 2), focusIndex: i + 1 });
               });
             }],
-           ['⧉', 'Duplicate block', function () { blocks = duplicateBlock(blocks, i); shown = Math.max(shown, i + 2); focusIndex = i + 1; render(); }],
-           ['↑', 'Move block up', function () { blocks = moveBlock(blocks, i, i - 1); focusIndex = i - 1; render(); }],
-           ['↓', 'Move block down', function () { blocks = moveBlock(blocks, i, i + 1); shown = Math.max(shown, i + 2); focusIndex = i + 1; render(); }]]
+           ['⧉', 'Duplicate block', function () { blocks = duplicateBlock(blocks, i); shown = Math.max(shown, i + 2); focusIndex = i + 1; focusKind = 'text'; render(); }],
+           ['↑', 'Move block up', function () { blocks = moveBlock(blocks, i, i - 1); focusIndex = i - 1; focusKind = 'up'; render(); }],
+           ['↓', 'Move block down', function () { blocks = moveBlock(blocks, i, i + 1); shown = Math.max(shown, i + 2); focusIndex = i + 1; focusKind = 'down'; render(); }]]
           .forEach(function (cfg) {
             var btn = el('button', 'inkforge-block__move', cfg[0]);
             btn.type = 'button'; btn.title = cfg[1]; btn.setAttribute('aria-label', cfg[1]);
+            btn.dataset.act = cfg[0] === '↑' ? 'up' : cfg[0] === '↓' ? 'down' : '';
             if ((cfg[0] === '↑' && i === 0) || (cfg[0] === '↓' && i === blocks.length - 1)) btn.disabled = true;
             btn.addEventListener('click', cfg[2]);
             head.appendChild(btn);
@@ -1691,7 +1695,7 @@
             e.preventDefault();
             var to = i + (e.key === 'ArrowUp' ? -1 : 1);
             if (to < 0 || to >= blocks.length) return;
-            blocks = moveBlock(blocks, i, to); shown = Math.max(shown, to + 1); focusIndex = to; render();
+            blocks = moveBlock(blocks, i, to); shown = Math.max(shown, to + 1); focusIndex = to; focusKind = 'text'; render();
           });
           row.appendChild(head); row.appendChild(area);
           list.appendChild(row);
@@ -1699,8 +1703,14 @@
         more.hidden = blocks.length <= shown;
         more.textContent = 'Show more blocks (' + Math.min(shown, blocks.length) + '/' + blocks.length + ')';
         if (focusIndex >= 0) {
-          var target = list.querySelectorAll('.inkforge-block__text')[focusIndex];
-          focusIndex = -1;
+          var rowEl = list.querySelectorAll('.inkforge-block')[focusIndex];
+          var sel = focusKind === 'turn' ? '.inkforge-block__turn'
+            : focusKind === 'kind' ? '.inkforge-block__kind'
+            : (focusKind === 'up' || focusKind === 'down') ? '[data-act="' + focusKind + '"]'
+            : '.inkforge-block__text';
+          var target = rowEl && rowEl.querySelector(sel);
+          if (target && target.disabled) target = rowEl.querySelector('.inkforge-block__kind');
+          focusIndex = -1; focusKind = 'text';
           if (target) { target.focus(); target.scrollIntoView({ block: 'nearest' }); }
         }
       }

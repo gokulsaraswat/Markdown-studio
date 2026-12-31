@@ -1264,7 +1264,7 @@ html, body { overscroll-behavior-y: none; }
   animation: inkforge-rise 300ms cubic-bezier(.22,1,.36,1) both; }
 .inkforge-block__head { display: flex; align-items: center; gap: 6px; }
 .inkforge-block__kind { color: var(--text-muted); font-size: 0.72rem; font-weight: 800;
-  letter-spacing: 0.12em; text-transform: uppercase; margin-right: auto; cursor: grab; }
+  letter-spacing: 0.12em; text-transform: uppercase; margin-inline-end: auto; cursor: grab; }
 .inkforge-block__move { border: 0; background: transparent; color: inherit; font: inherit;
   min-width: 44px; min-height: 44px; border-radius: 999px; cursor: pointer; }
 .inkforge-block__move:active { transform: scale(0.9); background: rgb(136 214 175 / 18%); }
@@ -1374,8 +1374,8 @@ html, body { overflow-x: clip; }
 }
 @media (min-width: 761px) and (max-width: 1024px) {
   /* Tablet: split stays readable; single-pane only when chosen */
-  .pane--preview { border-left: 1px solid var(--border-soft); }
-  .app-shell.pane-single .pane--preview, .app-shell.pane-single .pane--editor { border-left: 0; }
+  .pane--preview { border-inline-start: 1px solid var(--border-soft); }
+  .app-shell.pane-single .pane--preview, .app-shell.pane-single .pane--editor { border-inline-start: 0; }
   .inkforge-sheet { max-height: calc(100dvh - 2rem); }
 }
 @media (max-height: 500px) and (orientation: landscape) {
@@ -1478,3 +1478,8 @@ html, body { overflow-x: clip; }
   .inkforge-dock { width: min(400px, calc(100dvw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))); }
   .toast-wrap { left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); }
 }
+
+/* Human-eye next6: block rows rise only on first render — every
+   move/turn re-render replayed the rise on all rows (flicker). */
+.inkforge-blocks.is-rerender .inkforge-block { animation: none; }
+@media (pointer: coarse) { .inkforge-offline-pill { min-height: 44px; } }
