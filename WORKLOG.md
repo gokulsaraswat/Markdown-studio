@@ -183,3 +183,9 @@ Next: Phase 1 = Vite + ES modules + React 19 refactor with an identical walk fin
 - Security: publish `safe` check required `;`/`:` after data:text/html|image/svg+xml, so the plain comma form (`[x](data:text/html,<h1>…`, reference defs, raw hrefs) passed; preview/insert-dialog link probes also missed data:image/svg+xml. Image/cover https guard adds .onion, 253-char total hostname and DNS label shape (underscore/hyphen-edge dead hosts rendered); auth avatar guard parity plus fec0 site-local (fe[89a-f] was link-local only) and 2001::/23 special-use (2001:100:: passed).
 - MDX/security: relative image srcs reject double-encoded separators (%252f) and `..%3b` dot segments (platform parity; both rendered before).
 - Publish check caps match the platform registry: Chart >50 pairs, Quiz >12 options, Steps/Timeline >100 entries, Mermaid >200 lines now flag (preview showed them fine, portfolio validation rejected). Embed title/alt capped in the export itself (5000-char title rode into frontmatter YAML/JSON; preview card was capped, export was not). SW v38. Tests 34/34.
+
+## 2026-12-31 — v4.0 category chips/copy-snippet/insights (feature round)
+- Insert sheet: category chips All/Media(6)/Structure(7)/Learn(4)/Interactive(1), persisted (`inkforge.palette.category`), swipeable hairline row, 44px, aria-pressed, combines with search/favourites/hide/density; nothing removed.
+- Copy-snippet button (⧉, 44px) per row copies without inserting, ✓/! feedback.
+- Export sheet document insights: headings/links/images/code blocks/MDX components/tasks done-total (fenced code + frontmatter excluded from prose counts, Hindi marks kept in words).
+- SW v41. Tests 37/37.

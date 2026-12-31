@@ -1138,3 +1138,35 @@ html, body { overscroll-behavior-y: none; }
   .inkforge-palette-search { border-bottom-color: CanvasText; }
   .inkforge-insert-star { border-bottom-color: CanvasText; }
 }
+
+/* ---- v4.0 category chips + copy snippet + insights, phone-first ----
+   One swipeable hairline chip row (no boxes), 44px targets, thumb copy. */
+.inkforge-palette-chips {
+  display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
+  -webkit-overflow-scrolling: touch; padding: 4px 2px 8px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.inkforge-palette-chips::-webkit-scrollbar { display: none; }
+.inkforge-palette-chip {
+  flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--text-muted); font: inherit; font-size: 0.9rem;
+  font-weight: 600; cursor: pointer; touch-action: manipulation;
+}
+.inkforge-palette-chip[aria-pressed="true"] { background: var(--inkforge-green-soft); color: var(--text-strong); }
+.inkforge-palette-chip:focus-visible, .inkforge-insert-copy:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.inkforge-insert-copy {
+  border: 0; border-bottom: 1px solid var(--border-soft); background: transparent;
+  color: var(--text-muted); font-size: 1.05rem; width: 44px; min-height: 44px;
+  cursor: pointer; flex: none; touch-action: manipulation;
+}
+.inkforge-insights {
+  color: var(--text-muted); font-size: 0.85rem; margin: 8px 0 0;
+  padding-top: 8px; border-top: 1px solid var(--border-soft);
+}
+@media (forced-colors: active) {
+  .inkforge-palette-chip[aria-pressed="true"] { outline: 2px solid Highlight; }
+  .inkforge-insert-copy { border-bottom-color: CanvasText; }
+}
+@media print { .inkforge-palette-chips, .inkforge-insert-copy { display: none !important; } }

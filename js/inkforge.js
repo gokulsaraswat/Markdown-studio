@@ -1138,6 +1138,7 @@
   var PALETTE_FAVOURITES_KEY = 'inkforge.palette.favourites';
   var PALETTE_RECENTS_KEY = 'inkforge.palette.recents';
   var PALETTE_DENSITY_KEY = 'inkforge.palette.density';
+  var PALETTE_CATEGORY_KEY = 'inkforge.palette.category';
   function cleanNames(value) {
     if (!Array.isArray(value)) return [];
     var seen = {};
@@ -1183,6 +1184,48 @@
     pinned.forEach(function (name) { pinnedSet[name] = true; });
     return pinned.map(function (name) { return ALLOWED[name]; }).concat(
       COMPONENTS.filter(function (c) { return !hidden[c.name] && !pinnedSet[c.name]; }));
+  }
+  /* Category chips: one-tap phone filtering of the 18 components.
+     Every component belongs to exactly one category; unknown = structure. */
+  var COMPONENT_CATEGORIES = [
+    { id: 'all', label: 'All' }, { id: 'media', label: 'Media' },
+    { id: 'structure', label: 'Structure' }, { id: 'learn', label: 'Learn' },
+    { id: 'interactive', label: 'Interactive' }
+  ];
+  var CATEGORY_BY_NAME = {
+    YouTube: 'media', Spotify: 'media', Tweet: 'media', CodePen: 'media', Image: 'media', Mermaid: 'media',
+    Callout: 'structure', Table: 'structure', Accordion: 'structure', Steps: 'structure',
+    Badge: 'structure', Timeline: 'structure', Tabs: 'structure',
+    Chart: 'learn', Quiz: 'learn', Calendar: 'learn', Progress: 'learn',
+    Calculator: 'interactive'
+  };
+  function componentCategory(name) { return CATEGORY_BY_NAME[name] || 'structure'; }
+  function filterComponents(list, category) {
+    var rows = Array.isArray(list) ? list : [];
+    if (!category || category === 'all') return rows.slice();
+    return rows.filter(function (c) { return c && componentCategory(c.name) === category; });
+  }
+  /* Document insights for the export sheet: honest counts only.
+     Fenced code is counted as blocks, not as headings/links/tasks;
+     frontmatter is not body words. Hindi combining marks stay in words. */
+  function documentInsights(source) {
+    var text = String(source == null ? '' : source).slice(0, 2000000);
+    var body = text;
+    try { var fm = parseFrontmatter(text); if (fm && typeof fm.body === 'string') body = fm.body; } catch (e) {}
+    var codeBlocks = 0;
+    var prose = body.replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1[ \t]*$/gm,
+      function () { codeBlocks++; return ''; });
+    var words = (prose.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'-]*/gu) || []).length;
+    var headings = (prose.match(/^#{1,6}[ \t]+\S/gm) || []).length;
+    var images = (prose.match(/!\[[^\]]*\]\([^)]*\)/g) || []).length;
+    var links = ((prose.match(/(^|[^!])\[[^\]]+\]\([^)]*\)/g) || []).length);
+    var tasksTotal = (prose.match(/^[ \t]*[-*+] \[[ xX]\]/gm) || []).length;
+    var tasksDone = (prose.match(/^[ \t]*[-*+] \[[xX]\]/gm) || []).length;
+    var components = 0;
+    try { components = scanComponents(body).filter(function (seg) { return seg.type === 'component'; }).length; } catch (e) {}
+    return { words: words, readingMinutes: words ? Math.max(1, Math.round(words / 200)) : 0,
+      headings: headings, links: links, images: images, codeBlocks: codeBlocks,
+      tasksDone: tasksDone, tasksTotal: tasksTotal, components: components };
   }
   function loadPaletteList(key) {
     try {
@@ -1314,6 +1357,25 @@
       searchWrap.appendChild(clearSearch);
       searchWrap.appendChild(count);
       body.appendChild(searchWrap);
+      var category = 'all';
+      try { var savedCat = global.localStorage && global.localStorage.getItem(PALETTE_CATEGORY_KEY);
+        if (COMPONENT_CATEGORIES.some(function (c) { return c.id === savedCat; })) category = savedCat; } catch (e) {}
+      var chips = el('div', 'inkforge-palette-chips');
+      chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Filter by category');
+      COMPONENT_CATEGORIES.forEach(function (cat) {
+        var chip = el('button', 'inkforge-palette-chip', cat.label);
+        chip.type = 'button'; chip.dataset.category = cat.id;
+        chip.setAttribute('aria-pressed', category === cat.id ? 'true' : 'false');
+        chip.addEventListener('click', function () {
+          category = cat.id;
+          try { if (global.localStorage) global.localStorage.setItem(PALETTE_CATEGORY_KEY, category); } catch (e) {}
+          chips.querySelectorAll('.inkforge-palette-chip').forEach(function (x) {
+            x.setAttribute('aria-pressed', x.dataset.category === category ? 'true' : 'false'); });
+          renderGrid();
+        });
+        chips.appendChild(chip);
+      });
+      body.appendChild(chips);
 
       var grid = el('div', 'inkforge-insert-grid');
       function insert(component) {
@@ -1332,13 +1394,14 @@
         var recents = loadPaletteList(PALETTE_RECENTS_KEY);
         var matched = {};
         searchComponents(search.value).forEach(function (c) { matched[c.name] = true; });
-        var visible = orderComponents({ hidden: hidden, favourites: favourites, recents: recents })
-          .filter(function (c) { return matched[c.name]; });
+        var visible = filterComponents(orderComponents({ hidden: hidden, favourites: favourites, recents: recents })
+          .filter(function (c) { return matched[c.name]; }), category);
         count.textContent = visible.length + ' of ' + COMPONENTS.length;
         clearSearch.hidden = !search.value;
         if (!visible.length) {
           grid.appendChild(el('p', 'inkforge-insert-empty', search.value
             ? 'No component matches “' + search.value.slice(0, 60) + '”. Clear the search or show hidden components below.'
+            : category !== 'all' ? 'Nothing in this category is visible. Tap All or show hidden components below.'
             : 'All components are hidden. Show some below to insert again.'));
           return;
         }
@@ -1368,7 +1431,18 @@
               : current.concat(component.name));
             renderGrid();
           });
+          var copyBtn = el('button', 'inkforge-insert-copy', '⧉');
+          copyBtn.type = 'button';
+          copyBtn.setAttribute('aria-label', 'Copy ' + component.label + ' snippet without inserting');
+          copyBtn.title = 'Copy snippet';
+          copyBtn.addEventListener('click', function () {
+            copyText(component.snippet, function (ok) {
+              copyBtn.textContent = ok ? '✓' : '!';
+              setTimeout(function () { copyBtn.textContent = '⧉'; }, 1600);
+            });
+          });
           row.appendChild(btn);
+          row.appendChild(copyBtn);
           row.appendChild(star);
           grid.appendChild(row);
         });
@@ -1539,6 +1613,12 @@
         list.appendChild(item);
       });
       healthWrap.appendChild(list);
+      var ins = documentInsights(options.source || '');
+      var stats = el('p', 'inkforge-insights',
+        ins.headings + ' headings · ' + ins.links + ' links · ' + ins.images + ' images · ' +
+        ins.codeBlocks + ' code blocks · ' + ins.components + ' MDX components' +
+        (ins.tasksTotal ? ' · tasks ' + ins.tasksDone + '/' + ins.tasksTotal : ''));
+      healthWrap.appendChild(stats);
       body.appendChild(healthWrap);
       section('Frontmatter', result.frontmatterYaml.trim());
       section('Embeds (' + result.embeds.length + ')', result.embedsJson);
@@ -1659,6 +1739,10 @@
     visibleComponents: visibleComponents,
     searchComponents: searchComponents,
     orderComponents: orderComponents,
+    COMPONENT_CATEGORIES: COMPONENT_CATEGORIES,
+    componentCategory: componentCategory,
+    filterComponents: filterComponents,
+    documentInsights: documentInsights,
     encodeHandoff: encodeHandoff,
     decodeHandoff: decodeHandoff,
     slugify: slugify,
