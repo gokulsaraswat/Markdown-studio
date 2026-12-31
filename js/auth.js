@@ -275,7 +275,7 @@
   }
 
   function openChooser() {
-    var layer = dialog('Sign in to InkForge', 'Anyone can sign in ✦ Optional — the editor and local saves keep working without an account.',
+    var layer = dialog('Sign in to InkForge', 'One login everywhere ✦ Anyone can sign in — same Google/GitHub account links all your apps. Optional: editor + local saves work without an account.',
       '<div class="mds-auth-providers">' + PROVIDERS.map(function (p) {
         return '<button type="button" class="mds-auth-provider" data-provider="' + p.id + '">' + ICONS[p.id] + '<span>Continue with ' + p.label + '</span></button>';
       }).join('') + '</div>' +
@@ -288,7 +288,7 @@
   }
 
   async function openConnectedAccounts() {
-    var layer = dialog('Connected accounts', 'Sign in with any of these. The last one cannot be removed.', '<div class="mds-auth-list" data-list><p class="mds-auth-muted">Loading…</p></div>');
+    var layer = dialog('Connected accounts', 'One account, linked everywhere ✦ Sign in with any of these. The last one cannot be removed.', '<div class="mds-auth-list" data-list><p class="mds-auth-muted">Loading…</p></div>');
     showLayer(layer, '[data-close]');
     var list = layer.querySelector('[data-list]');
     var identities = [];

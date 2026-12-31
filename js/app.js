@@ -4679,6 +4679,48 @@
     this.setState({ fileName: window.InkForge.modeFileName(this.state.fileName || 'untitled.md', 'md') });
     this.showToast('Blog draft ready — Portfolio button syncs to Studio ✎', 'success');
   };
+  MarkdownStudioApp.prototype.cyclePref = function (key, values, attr, label) {
+    var cur = values[0];
+    try { cur = window.localStorage.getItem(key) || values[0]; } catch (e) { /* private */ }
+    var next = values[(values.indexOf(cur) + 1) % values.length] || values[0];
+    try { window.localStorage.setItem(key, next); } catch (e) { /* private */ }
+    document.documentElement.dataset[attr] = next;
+    this.setState({ prefTick: (this.state.prefTick || 0) + 1 });
+    this.showToast(label + ': ' + next + ' ✦', 'success');
+    return next;
+  };
+  MarkdownStudioApp.prototype.applyPrefs = function () {
+    if (!this._shortcutBound) { this._shortcutBound = true; var self = this;
+      window.addEventListener('keydown', function (event) {
+        var tag = event.target && event.target.tagName;
+        if (event.key === '?' && tag !== 'INPUT' && tag !== 'TEXTAREA') { self.setState({ shortcutsOpen: true }); return; }
+        if (!event.altKey || event.ctrlKey || event.metaKey) return;
+        var k = String(event.key || '').toLowerCase();
+        if (k === 'b') { event.preventDefault(); self.openBlockEditor(); }
+        else if (k === 'w') { event.preventDefault(); self.setActivePane('editor'); }
+        else if (k === 'v') { event.preventDefault(); self.setActivePane('preview'); }
+        else if (k === 'p') { event.preventDefault(); window.print(); }
+        else if (k === 't') { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' });
+          if (self.previewRef) self.previewRef.scrollTo({ top: 0, behavior: 'smooth' });
+          if (self.editorRef) self.editorRef.scrollTo({ top: 0, behavior: 'smooth' }); }
+      });
+    }
+    var rootEl = document.documentElement;
+    [['inkforge_font', 'font', 'sans'], ['inkforge_cursor', 'cursor', 'auto'], ['inkforge_motion', 'motion', 'calm']]
+      .forEach(function (cfg) {
+        var v = cfg[2];
+        try { v = window.localStorage.getItem(cfg[0]) || cfg[2]; } catch (e) { /* private */ }
+        if (rootEl.dataset[cfg[1]] !== v) rootEl.dataset[cfg[1]] = v;
+      });
+  };
+  MarkdownStudioApp.prototype.editOfflineMessage = function () {
+    var cur = '';
+    try { cur = window.localStorage.getItem('inkforge_offline_msg') || ''; } catch (e) { /* private */ }
+    var next = window.prompt('Offline / error message (changeable anytime):', cur || 'Offline · saved here');
+    if (next == null) return;
+    try { window.localStorage.setItem('inkforge_offline_msg', String(next).slice(0, 80)); } catch (e) { /* private */ }
+    this.setState({ prefTick: (this.state.prefTick || 0) + 1 });
+  };
   MarkdownStudioApp.prototype.openInkForgeInsert = function () {
     var self = this;
     if (!window.InkForge) { return; }
@@ -12271,7 +12313,7 @@
 
   MarkdownStudioApp.prototype.renderHeader = function () {
     var self = this;
-    this.colourTheme();
+    this.colourTheme(); this.applyPrefs();
     if (!this._offlineBound) { this._offlineBound = true;
       var syncOnline = function () { self.setState({ online: navigator.onLine !== false }); };
       window.addEventListener('online', syncOnline); window.addEventListener('offline', syncOnline);
@@ -12351,7 +12393,14 @@
         e(ActionButton, { key: 'blog', onClick: this.startBlogPost, label: L.blog, compact: true, icon: '✎', title: 'Blog draft: frontmatter + language, sync via Portfolio' }),
         e(ActionButton, { key: 'colour', onClick: this.cycleColourTheme, label: 'Colour', compact: true, icon: '🎨', title: 'Colour themes (12) — tap to cycle' }),
         e(ActionButton, { key: 'lang', onClick: this.cycleLanguage, label: lang.toUpperCase(), compact: true, icon: '🌐', title: 'Language — tap to cycle English / हिन्दी / Hinglish / more' }),
-        (navigator.onLine === false ? e('span', { key: 'offline', className: 'inkforge-offline-pill', role: 'status' }, 'Offline · saved here') : null),
+        (navigator.onLine === false ? e('button', { key: 'offline', type: 'button', className: 'inkforge-offline-pill', role: 'status', title: 'Tap to change this offline message', onClick: this.editOfflineMessage }, (function () { try { return window.localStorage.getItem('inkforge_offline_msg') || 'Offline · saved here'; } catch (err) { return 'Offline · saved here'; } })()) : null),
+        (!this.state.dirty ? e('span', { key: 'saved', className: 'inkforge-saved-pill', role: 'status' }, 'Saved ✓') : null),
+        e(ActionButton, { key: 'backup', onClick: this.exportWorkspaceBackup, label: 'Backup', compact: true, icon: '⤓', title: 'Manual backup: download workspace JSON' }),
+        e(ActionButton, { key: 'font', onClick: function () { self.cyclePref('inkforge_font', ['sans', 'serif', 'mono', 'rounded'], 'font', 'Font'); }, label: 'Font', compact: true, icon: 'Aa', title: 'Font: sans / serif / mono / rounded' }),
+        e(ActionButton, { key: 'cursor', onClick: function () { self.cyclePref('inkforge_cursor', ['auto', 'text', 'crosshair'], 'cursor', 'Cursor'); }, label: 'Cursor', compact: true, icon: '⌖', title: 'Cursor style' }),
+        e(ActionButton, { key: 'motion', onClick: function () { self.cyclePref('inkforge_motion', ['calm', 'crazy', 'off'], 'motion', 'Transition'); }, label: 'Motion', compact: true, icon: '✨', title: 'Transition: calm / crazy / off (speed balanced)' }),
+        e(ActionButton, { key: 'print', onClick: function () { window.print(); }, label: 'Print', compact: true, icon: '⎙', title: 'Print / PDF (Alt+P)' }),
+        e(ActionButton, { key: 'top', onClick: function () { window.scrollTo({ top: 0, behavior: 'smooth' }); if (self.previewRef) self.previewRef.scrollTo({ top: 0, behavior: 'smooth' }); if (self.editorRef) self.editorRef.scrollTo({ top: 0, behavior: 'smooth' }); }, label: 'Top', compact: true, icon: '↑', title: 'Back to top (Alt+T)' }),
         e(ActionButton, { key: 'notify', onClick: this.toggleNotifications, label: this.notificationsOn() ? 'Bell on' : 'Bell off', compact: true, icon: this.notificationsOn() ? '🔔' : '🔕', title: 'Notifications: off/minimal by default — tap to toggle' }),
         e(ActionButton, { key: 'theme', onClick: this.handleThemeToggle, label: this.state.theme === 'dark' ? 'Light' : 'Dark', compact: true, icon: this.state.theme === 'dark' ? '☀' : '☾', title: 'Toggle light and dark themes' })
       ])

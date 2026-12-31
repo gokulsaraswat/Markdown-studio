@@ -59,14 +59,20 @@
     <link rel="stylesheet" href="styles/inkforge.css" />
   </head>
   <body class="antialiased">
-    <div id="app"><p id="inkforge-loading" role="status" style="font-family:system-ui,sans-serif;padding:24px">Loading InkForge…</p></div>
+    <div id="app"><div id="inkforge-loading" role="status" aria-label="Loading InkForge" style="font-family:system-ui,sans-serif;padding:24px;max-width:720px;margin:0 auto">
+      <div style="display:flex;align-items:center;gap:12px"><img src="assets/icon-192.png" alt="" width="44" height="44" style="border-radius:12px;filter:blur(1px) saturate(1.4)" /><strong>GS · InkForge</strong></div>
+      <div aria-hidden="true" style="margin-top:20px;display:grid;gap:10px">
+        <span style="height:18px;border-radius:999px;background:linear-gradient(90deg,rgba(52,211,153,.18),rgba(52,211,153,.38),rgba(52,211,153,.18));filter:blur(.4px)"></span>
+        <span style="height:18px;width:72%;border-radius:999px;background:rgba(52,211,153,.22);filter:blur(.4px)"></span>
+        <span style="height:120px;border-radius:16px;background:rgba(52,211,153,.12);filter:blur(.6px)"></span>
+      </div><p>Loading InkForge…</p></div></div>
     <noscript><p style="font-family:system-ui,sans-serif;padding:24px">InkForge needs JavaScript to run the editor. Your documents stay on this device; enable JavaScript and reload.</p></noscript>
     <script>
       // Honest failure instead of a forever-Loading shell if a vendor
       // script or the app bundle fails (stale SW cache, blocked file).
       setTimeout(function () {
         var el = document.getElementById('inkforge-loading');
-        if (el) el.textContent = 'InkForge could not start. Check your connection, then reload — your local drafts are untouched.';
+        if (el) el.querySelector('p').textContent = 'InkForge could not start. Check your connection, then reload — your local drafts are untouched.';
       }, 8000);
     </script>
 

@@ -1317,3 +1317,29 @@ html[data-colour='mono'] { --accent: #e5e7eb; --accent-strong: #e5e7eb; --accent
 .inkforge-offline-pill { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 0.7rem;
   border-radius: 999px; background: rgb(251 191 36 / 16%); color: inherit; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
 @media (forced-colors: active) { .inkforge-offline-pill { border: 1px solid CanvasText; } }
+
+/* Ft sync/SSO/PWA/backup + font/cursor/transition, speed balanced. */
+.inkforge-saved-pill { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 0.6rem;
+  border-radius: 999px; background: rgb(52 211 153 / 14%); font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+html[data-font='serif'] body, html[data-font='serif'] .editor-textarea { font-family: Georgia, 'Times New Roman', serif; }
+html[data-font='mono'] body, html[data-font='mono'] .editor-textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+html[data-font='rounded'] body, html[data-font='rounded'] .editor-textarea { font-family: ui-rounded, 'SF Pro Rounded', system-ui, sans-serif; }
+html[data-cursor='text'] .editor-textarea { cursor: text; caret-color: var(--accent); }
+html[data-cursor='crosshair'] .editor-textarea, html[data-cursor='crosshair'] .preview-scroller { cursor: crosshair; caret-color: var(--accent); }
+html[data-motion='off'] *, html[data-motion='off'] *::before, html[data-motion='off'] *::after {
+  animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+html[data-motion='crazy'] .pane--editor, html[data-motion='crazy'] .pane--preview {
+  animation: inkforge-rise 520ms cubic-bezier(.34,1.56,.64,1) both; }
+html[data-motion='crazy'] .toolbar-btn:active, html[data-motion='crazy'] .app-btn:active { transform: scale(0.92) rotate(-1deg); }
+.inkforge-block { content-visibility: auto; contain-intrinsic-size: auto 5rem; }
+@media (update: slow) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion='crazy'] .pane--editor, html[data-motion='crazy'] .pane--preview { animation: none; }
+}
+
+/* Ft: glass back-to-top/print, NO progress bar anywhere. */
+@media print {
+  .app-topbar, .toolbar-panel, .inkforge-offline-pill, .inkforge-saved-pill { display: none !important; }
+}
