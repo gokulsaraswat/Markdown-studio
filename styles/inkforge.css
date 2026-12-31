@@ -1470,3 +1470,11 @@ html, body { overflow-x: clip; }
   .inkforge-dock__label { display: none; }
   .pane-header { padding-block: 2px; }
 }
+
+/* Human-eye next5: centred dock width used 100vw, so a landscape
+   notch/home-indicator inset could push it under the cutout;
+   toasts keep clear of landscape safe areas too. */
+@media (max-width: 760px) {
+  .inkforge-dock { width: min(400px, calc(100dvw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))); }
+  .toast-wrap { left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); }
+}

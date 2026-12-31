@@ -2966,6 +2966,8 @@
     );
 
     var key = String(event.key || '').toLowerCase();
+    // macOS Alt turns letters into symbols (Alt+S = ß): fall back to code.
+    if (event.altKey && /^Key[A-Z]$/.test(event.code || '')) key = event.code.slice(3).toLowerCase();
 
     if (key === 'p') {
       maybePreventDefault(event);
@@ -4729,9 +4731,11 @@
       window.addEventListener('keydown', function (event) {
         var tag = event.target && event.target.tagName;
         var typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (event.target && event.target.isContentEditable);
-        if (event.key === '?' && !typing) { self.setState({ shortcutsOpen: true }); return; }
+        if (event.key === '?' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) { self.setState({ shortcutsOpen: true }); return; }
         if (!event.altKey || event.ctrlKey || event.metaKey) return;
-        var k = String(event.key || '').toLowerCase();
+        // macOS Alt+B/W/V/P/T produce ∫/∑/√/π/† — match physical key.
+        var k = /^Key[A-Z]$/.test(event.code || '') ? event.code.slice(3).toLowerCase()
+          : String(event.key || '').toLowerCase();
         // Writing flow (editor/block text) keeps Alt+B/W/V; other
         // fields (findbar, title, search) must not be yanked away.
         var writing = event.target && event.target.closest &&
@@ -4741,9 +4745,13 @@
         else if (k === 'w') { event.preventDefault(); self.setPaneSingle('editor'); }
         else if (k === 'v') { event.preventDefault(); self.setPaneSingle('preview'); }
         else if (k === 'p' && !typing) { event.preventDefault(); window.print(); }
-        else if (k === 't' && !typing) { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' });
-          if (self.previewRef) self.previewRef.scrollTo({ top: 0, behavior: 'smooth' });
-          if (self.editorRef) self.editorRef.scrollTo({ top: 0, behavior: 'smooth' }); }
+        else if (k === 't' && !typing) { event.preventDefault();
+          var calm = (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+            document.documentElement.dataset.motion === 'off';
+          var beh = calm ? 'auto' : 'smooth';
+          window.scrollTo({ top: 0, behavior: beh });
+          if (self.previewRef) self.previewRef.scrollTo({ top: 0, behavior: beh });
+          if (self.editorRef) self.editorRef.scrollTo({ top: 0, behavior: beh }); }
       });
     }
     var rootEl = document.documentElement;
@@ -9943,6 +9951,7 @@
 
   MarkdownStudioApp.prototype.handleKeyDown = function (event) {
     var key = String(event && event.key || '').toLowerCase();
+    if (event.altKey && /^Key[A-Z]$/.test(event.code || '')) key = event.code.slice(3).toLowerCase();
     if (event.altKey && event.shiftKey && !event.metaKey && !event.ctrlKey) {
       if (key === 't') {
         maybePreventDefault(event);
