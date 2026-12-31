@@ -1,10 +1,17 @@
 {
+  "id": "./",
   "name": "InkForge — MDX Atelier",
   "short_name": "InkForge",
   "description": "A local-first Markdown + MDX workspace with safe component cards, live preview, browser backups, and Export for Portfolio.",
+  "lang": "en",
+  "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "background_color": "#071a12",
   "theme_color": "#071a12",
   "categories": [

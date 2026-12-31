@@ -276,14 +276,15 @@
   .workspace-grid .pane--preview { display: none; }
   body.inkforge-show-preview .workspace-grid .pane--editor { display: none; }
   body.inkforge-show-preview .workspace-grid .pane--preview { display: flex; }
-  .workspace-wrap { padding-bottom: 84px; }
+  .workspace-wrap { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .app-topbar { padding-top: calc(16px + env(safe-area-inset-top)); padding-left: calc(18px + env(safe-area-inset-left)); padding-right: calc(18px + env(safe-area-inset-right)); }
   .app-statusbar { display: none; }
   .topbar-actions .app-btn { min-width: 44px; min-height: 44px; justify-content: center; }
   .topbar-actions .app-btn span:last-child { display: none; }
   .inkforge-dock {
     position: fixed;
-    left: 10px;
-    right: 10px;
+    left: calc(10px + env(safe-area-inset-left));
+    right: calc(10px + env(safe-area-inset-right));
     bottom: calc(10px + env(safe-area-inset-bottom));
     z-index: 110;
     display: grid;
@@ -329,7 +330,7 @@
 
 /* Small phones: sheets full-bleed-ish, insert grid single column, dock labels stay */
 @media (max-width: 480px) {
-  .inkforge-backdrop { padding: 10px 8px calc(10px + env(safe-area-inset-bottom)); }
+  .inkforge-backdrop { padding: calc(10px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
   .inkforge-sheet { border-radius: 18px; }
   .inkforge-sheet__head, .inkforge-sheet__body { padding-left: 14px; padding-right: 14px; }
   .inkforge-insert-grid { grid-template-columns: 1fr; }

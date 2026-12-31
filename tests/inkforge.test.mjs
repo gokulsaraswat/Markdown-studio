@@ -1,6 +1,7 @@
 // InkForge MDX layer checks. No dependencies: node tests/inkforge.test.mjs
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const InkForge = require('../js/inkforge.js');
@@ -154,4 +155,23 @@ check('palette hide/show + hand-off round-trip', () => {
   assert.equal(InkForge.decodeHandoff('%%%bad'), null);
 });
 
-console.log(`\n${passed}/12 InkForge checks passed`);
+check('PWA shell: viewport-fit, install metas, manifest, safe-area, SW', () => {
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(index, /viewport-fit=cover/);
+  assert.match(index, /name="mobile-web-app-capable" content="yes"/);
+  assert.match(index, /name="apple-mobile-web-app-capable" content="yes"/);
+  assert.match(index, /rel="manifest"/);
+  assert.match(index, /rel="apple-touch-icon"/);
+  const manifest = JSON.parse(readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.start_url, './');
+  assert.ok(manifest.icons.some((i) => i.sizes === '192x192'));
+  assert.ok(manifest.icons.some((i) => i.sizes === '512x512'));
+  const css = readFileSync(new URL('../styles/inkforge.css', import.meta.url), 'utf8');
+  for (const inset of ['top', 'right', 'bottom', 'left']) assert.match(css, new RegExp('safe-area-inset-' + inset));
+  const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+  assert.match(sw, /markdown-studio-shell-v17/);
+  assert.match(sw, /manifest\.webmanifest/);
+});
+
+console.log(`\n${passed}/13 InkForge checks passed`);

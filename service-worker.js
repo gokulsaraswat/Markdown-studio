@@ -1,4 +1,4 @@
-const CACHE_NAME = 'markdown-studio-shell-v16';
+const CACHE_NAME = 'markdown-studio-shell-v17';
 const APP_SHELL = [
   './',
   'index.html',
@@ -64,9 +64,12 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
-        .then((response) => {
+        .then(async (response) => {
           const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('index.html', copy)).catch(() => undefined);
+          try {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put('index.html', copy);
+          } catch (error) { /* offline shell refresh is best-effort */ }
           return response;
         })
         .catch(() => caches.match('index.html').then((cached) => cached || caches.match('./')))
@@ -85,7 +88,7 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => undefined);
         }
         return response;
-      }).catch(() => caches.match('index.html'));
+      }).catch(() => Response.error());
     })
   );
 });

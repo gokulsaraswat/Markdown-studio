@@ -84,6 +84,7 @@ button:disabled {
 
 .app-shell {
   min-height: 100vh;
+  min-height: 100dvh;
   padding: 12px;
 }
 
@@ -91,6 +92,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   height: calc(100vh - 24px);
+  height: calc(100dvh - 24px);
   max-width: 1680px;
   margin: 0 auto;
   border: 1px solid var(--border-soft);

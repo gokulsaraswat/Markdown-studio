@@ -11523,7 +11523,11 @@
       return;
     }
     if (!this.deferredInstallPrompt) {
-      this.showToast('Install is not available in this browser yet.', 'error');
+      var isIos = /iPad|iPhone|iPod/.test(navigator.userAgent || '') ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      this.showToast(isIos
+        ? 'On iPhone/iPad: tap Share, then Add to Home Screen to install InkForge.'
+        : 'Install is not available in this browser yet. Try Chrome/Edge, or use the browser menu install option.', 'error');
       return;
     }
     this.deferredInstallPrompt.prompt();

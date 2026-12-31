@@ -3,6 +3,10 @@
 Master status of all repos: platform/docs/WORKLOG.md (see docs/PLATFORM-DOCS.md). Update this file after every step.
 
 ## Current state
+- 2026-12-31 PWA phone polish (SW v17): viewport-fit=cover + mobile-web-app-capable/apple title metas,
+  safe-area top/left/right/bottom on phone topbar/dock/sheets, 100dvh shell, manifest id/lang/display_override,
+  iOS Share>Add to Home Screen install hint (no beforeinstallprompt on iOS), SW navigate cache awaited and
+  asset-fetch failures no longer serve index.html. Tests 13/13 (added PWA shell check).
 - 2026-12-31 InkForge — MDX Atelier (display name only; repo slug `Markdown-studio`, appId `studio`,
   storage keys unchanged): `.md`/`.mdx` open/save; allowlisted MDX components (Callout, YouTube, Spotify,
   Tweet, CodePen, Mermaid, Image, Table, Calendar, Chart, Quiz, Timeline) via Insert menu, slash items
