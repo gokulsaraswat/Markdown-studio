@@ -11548,7 +11548,12 @@
     this._patch9Bootstrapped = true;
     window.InkForgeActions = {
       insert: function () { self.openInkForgeInsert(); },
-      portfolio: function () { self.openInkForgePortfolio(); }
+      portfolio: function () { self.openInkForgePortfolio(); },
+      load: function (text, fileName) {
+        self.updateMarkdown(String(text || ''));
+        if (fileName) self.setState({ fileName: fileName });
+        self.showToast('Document loaded from hand-off link.', 'success');
+      }
     };
     if (window.innerWidth >= 1281 && !this.state.zenMode) {
       this.setState({ utilitySidebarOpen: true, utilitySidebarTab: 'outline' });
@@ -11641,7 +11646,7 @@
       { id: 'importWorkspaceBackup', group: 'Workspace', title: 'Import workspace backup', subtitle: 'Restore a JSON backup export', keywords: 'backup import restore json workspace', run: function () { self.importWorkspaceBackup(); } },
       { id: 'restoreBrowserBackup', group: 'Workspace', title: 'Restore browser backup', subtitle: 'Reload the latest IndexedDB workspace copy', keywords: 'browser backup indexeddb restore', run: function () { self.restoreBrowserBackup(); } },
       { id: 'requestPersistentStorage', group: 'Workspace', title: 'Request persistent storage', subtitle: 'Ask the browser to reduce storage eviction risk', keywords: 'persistent storage offline cache', run: function () { self.requestPersistentStorage(); } },
-      { id: 'inkforgeInsert', group: 'MDX', title: 'Insert MDX component', subtitle: 'Callout, YouTube, Spotify, Tweet, CodePen, Mermaid, Image, Table, Calendar, Chart, Quiz, Timeline', keywords: 'mdx insert component embed callout youtube chart quiz', run: function () { self.openInkForgeInsert(); } },
+      { id: 'inkforgeInsert', group: 'MDX', title: 'Insert MDX component', subtitle: 'Callout, YouTube, Calculator, Accordion, Steps, Badge, Progress, Chart, Quiz, Timeline and more', keywords: 'mdx insert component embed callout youtube chart quiz', run: function () { self.openInkForgeInsert(); } },
       { id: 'inkforgePortfolio', group: 'MDX', title: 'Export for Portfolio', subtitle: 'Download .md / .mdx and copy frontmatter + embeds for the portfolio admin', keywords: 'portfolio export mdx frontmatter embeds publish', run: function () { self.openInkForgePortfolio(); } },
       { id: 'installApp', group: 'Workspace', title: 'Install app', subtitle: 'Install the editor when the browser exposes the prompt', keywords: 'install pwa standalone web app', run: function () { self.installWebApp(); } }
     ]);

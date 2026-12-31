@@ -45,9 +45,9 @@ const doc = [
   ''
 ].join('\n');
 
-check('allowlist has all 12 components', () => {
+check('allowlist has all 17 components', () => {
   assert.deepEqual(InkForge.COMPONENTS.map((c) => c.name),
-    ['Callout', 'YouTube', 'Spotify', 'Tweet', 'CodePen', 'Mermaid', 'Image', 'Table', 'Calendar', 'Chart', 'Quiz', 'Timeline']);
+    ['Callout', 'YouTube', 'Spotify', 'Tweet', 'CodePen', 'Mermaid', 'Image', 'Table', 'Calendar', 'Chart', 'Quiz', 'Calculator', 'Accordion', 'Steps', 'Badge', 'Progress', 'Timeline']);
 });
 
 check('preview renders cards, never executes unknown JSX / directives', () => {
@@ -121,4 +121,37 @@ check('publish check flags gaps and passes a complete doc', () => {
   assert.ok(good.readingMinutes >= 1 && good.words > 0);
 });
 
-console.log(`\n${passed}/9 InkForge checks passed`);
+check('calculator/accordion/steps/badge/progress render + md export', () => {
+  const src = '<Calculator title="Calc" />\n\n<Accordion title="More">\nHidden **text**\n</Accordion>\n\n<Steps title="How">\nOne\nTwo\n</Steps>\n\n<Badge label="Hard" tone="warning" />\n\n<Progress label="Done" value="40" />';
+  const html = InkForge.transformMdx(src);
+  assert.match(html, /data-calc-key="="/);
+  assert.match(html, /<details class="mdx-accordion">/);
+  assert.match(html, /mdx-badge--warning/);
+  assert.match(html, /40%/);
+  const md = InkForge.toMarkdownSafe(src);
+  assert.match(md, /1\. One/);
+  assert.match(md, /\*\*\[Hard\]\*\*/);
+  assert.match(md, /Done: 40%/);
+  assert.doesNotMatch(md.replace(/<!--[\s\S]*?-->/g, ''), /<Calculator|<Steps/);
+});
+
+check('safe calculator evaluator (no eval)', () => {
+  assert.equal(InkForge.evaluateExpression('2+3*4'), 14);
+  assert.equal(InkForge.evaluateExpression('(2+3)*4'), 20);
+  assert.equal(InkForge.evaluateExpression('-5/2'), -2.5);
+  assert.equal(InkForge.evaluateExpression('10%3'), 1);
+  assert.equal(InkForge.evaluateExpression('1/0'), null);
+  assert.equal(InkForge.evaluateExpression('alert(1)'), null);
+  assert.equal(InkForge.evaluateExpression('2+'), null);
+});
+
+check('palette hide/show + hand-off round-trip', () => {
+  const visible = InkForge.visibleComponents(['Quiz', 'Nope']);
+  assert.equal(visible.length, 16);
+  assert.ok(!visible.find((c) => c.name === 'Quiz'));
+  const doc = '# Héllo ✓\n\n<Callout type="tip">x</Callout>';
+  assert.equal(InkForge.decodeHandoff(InkForge.encodeHandoff(doc)), doc);
+  assert.equal(InkForge.decodeHandoff('%%%bad'), null);
+});
+
+console.log(`\n${passed}/12 InkForge checks passed`);

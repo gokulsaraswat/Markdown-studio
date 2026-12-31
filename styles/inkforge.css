@@ -346,3 +346,33 @@
   .app-topbar, .toolbar-menubar, .app-statusbar, .inkforge-dock, .inkforge-backdrop { display: none !important; }
   .markdown-body .mdx-card, .markdown-body .mdx-placeholder { break-inside: avoid; }
 }
+
+/* Calculator / accordion / steps / badge / customise */
+.mdx-calc__display {
+  display: block; padding: 10px 12px; margin-bottom: 8px; border-radius: 12px;
+  border: 1px solid var(--border-soft); background: var(--preview-bg);
+  color: var(--text-strong); font-size: 1.15rem; font-weight: 700;
+  text-align: right; word-break: break-all; min-height: 48px;
+}
+.mdx-calc__keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.mdx-calc__key {
+  min-height: 48px; border-radius: 12px; border: 1px solid var(--border-strong);
+  background: var(--pane-bg); color: var(--text-strong); font-size: 1rem; font-weight: 600;
+}
+.mdx-calc__key:hover { border-color: var(--accent); background: var(--inkforge-green-soft); }
+.mdx-accordion summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--text-strong); }
+.mdx-steps li { margin: 0.35rem 0; }
+.mdx-badge {
+  display: inline-flex; align-items: center; min-height: 28px; padding: 0.15rem 0.7rem;
+  border-radius: 999px; font-size: 0.82rem; font-weight: 700;
+  background: var(--inkforge-green-soft); color: var(--accent-strong);
+  border: 1px solid var(--border-strong);
+}
+.mdx-badge--warning, .mdx-badge--caution { background: rgba(245, 158, 11, 0.16); color: #f59e0b; }
+.inkforge-customise { margin-top: 16px; border-top: 1px solid var(--border-soft); padding-top: 10px; }
+.inkforge-customise summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--text-strong); }
+.inkforge-customise__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; margin-top: 8px; }
+.inkforge-customise__item { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 0.9rem; color: var(--text-base); }
+.inkforge-customise__item input { width: 20px; height: 20px; accent-color: var(--accent); }
+.inkforge-customise__note { color: var(--text-muted); font-size: 0.82rem; }
+@media (max-width: 480px) { .inkforge-customise__list { grid-template-columns: 1fr 1fr; } }

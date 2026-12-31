@@ -36,6 +36,11 @@
     { name: 'Calendar', icon: '🗓', label: 'Calendar', description: 'Date / event card', snippet: '<Calendar date="2027-01-15" title="Event title" description="What happens" />' },
     { name: 'Chart', icon: '📊', label: 'Chart', description: 'Simple bar chart (Label:value, …)', snippet: '<Chart type="bar" title="Scores" data="Java:80,Spring:90,Kafka:65" />' },
     { name: 'Quiz', icon: '❓', label: 'Quiz', description: 'Question with options + answer', snippet: '<Quiz question="Which keyword creates a thread?" options="run|start|begin" answer="start" />' },
+    { name: 'Calculator', icon: '🧮', label: 'Calculator', description: 'Interactive calculator card', snippet: '<Calculator title="Calculator" />' },
+    { name: 'Accordion', icon: '▸', label: 'Accordion', description: 'Collapsible section', snippet: '<Accordion title="More detail">\nHidden until opened.\n</Accordion>' },
+    { name: 'Steps', icon: '☰', label: 'Steps', description: 'Numbered step list, one per line', snippet: '<Steps title="How to">\nFirst step\nSecond step\n</Steps>' },
+    { name: 'Badge', icon: '🏷', label: 'Badge', description: 'Label chip (e.g. difficulty)', snippet: '<Badge label="Intermediate" tone="tip" />' },
+    { name: 'Progress', icon: '▰', label: 'Progress', description: 'Progress bar 0-100', snippet: '<Progress label="Course progress" value="40" />' },
     { name: 'Timeline', icon: '⏳', label: 'Timeline', description: 'Dated milestones, one per line', snippet: '<Timeline title="Journey">\n2024 — Started\n2025 — Shipped v1\n</Timeline>' }
   ];
   var ALLOWED = {};
@@ -302,6 +307,35 @@
         return card('Timeline', '⏳', props.title || 'Timeline',
           items ? '<ol class="mdx-timeline">' + items + '</ol>' : '<p class="mdx-card__muted">Add one milestone per line.</p>');
       }
+      case 'Calculator': {
+        var keys = ['7','8','9','/','4','5','6','*','1','2','3','-','0','.','=','+','C','(',')','%'];
+        var buttons = keys.map(function (k) {
+          return '<button type="button" class="mdx-calc__key" data-calc-key="' + k + '">' + k + '</button>';
+        }).join('');
+        return card('Calculator', '🧮', props.title || 'Calculator',
+          '<div class="mdx-calc"><output class="mdx-calc__display" aria-live="polite">0</output>' +
+          '<div class="mdx-calc__keys">' + buttons + '</div></div>');
+      }
+      case 'Accordion':
+        return card('Accordion', '▸', '', '<details class="mdx-accordion"><summary>' +
+          escapeHtml(props.title || 'Details') + '</summary>' + innerMarkdownHtml(children) + '</details>');
+      case 'Steps': {
+        var stepLines = children.split(/\r?\n/).map(function (l) { return l.trim().replace(/^[-*\d.]+\s*/, ''); }).filter(Boolean);
+        return card('Steps', '☰', props.title || 'Steps',
+          stepLines.length ? '<ol class="mdx-steps">' + stepLines.map(function (l) { return '<li>' + escapeHtml(l) + '</li>'; }).join('') + '</ol>'
+            : '<p class="mdx-card__muted">Add one step per line.</p>');
+      }
+      case 'Badge': {
+        var tone = /^(note|tip|important|warning|caution)$/i.test(props.tone || '') ? props.tone.toLowerCase() : 'note';
+        return '\n\n<span class="mdx-badge mdx-badge--' + tone + '">' + escapeHtml(props.label || children.trim() || 'Badge') + '</span>\n\n';
+      }
+      case 'Progress': {
+        var value = Math.max(0, Math.min(100, Number(props.value) || 0));
+        var pct5 = Math.round(value / 5) * 5;
+        return card('Progress', '▰', props.label || 'Progress',
+          '<div class="mdx-chart__row"><span class="mdx-chart__track"><span class="mdx-chart__bar mdx-w-' + pct5 + '"></span></span>' +
+          '<span class="mdx-chart__value">' + value + '%</span></div>');
+      }
       default:
         return placeholder(name, '');
     }
@@ -358,6 +392,20 @@
         return (props.title ? '**' + props.title + '**\n\n' : '') + children.split(/\r?\n/)
           .map(function (l) { return l.trim(); }).filter(Boolean)
           .map(function (l) { return '- ' + l.replace(/^[-*]\s*/, ''); }).join('\n');
+      case 'Calculator':
+        return '<!-- InkForge: interactive <Calculator> has no Markdown equivalent; omitted from .md export. -->';
+      case 'Accordion':
+        return '<details><summary>' + (props.title || 'Details') + '</summary>\n\n' + toMarkdownSafe(children) + '\n\n</details>';
+      case 'Steps':
+        return (props.title ? '**' + props.title + '**\n\n' : '') + children.split(/\r?\n/)
+          .map(function (l) { return l.trim().replace(/^[-*\d.]+\s*/, ''); }).filter(Boolean)
+          .map(function (l, idx) { return (idx + 1) + '. ' + l; }).join('\n');
+      case 'Badge':
+        return '**[' + (props.label || children || 'Badge') + ']**';
+      case 'Progress': {
+        var v = Math.max(0, Math.min(100, Number(props.value) || 0));
+        return '**' + (props.label || 'Progress') + ': ' + v + '%**';
+      }
       default:
         return '';
     }
@@ -517,6 +565,91 @@
     };
   }
 
+
+  /* Safe arithmetic evaluator for <Calculator>: numbers + - * / % ( ) only.
+     Recursive descent; never eval(). Returns null on invalid input. */
+  function evaluateExpression(input) {
+    var text = String(input || '').replace(/\s+/g, '');
+    if (!text || !/^[0-9.+\-*/%()]+$/.test(text)) return null;
+    var pos = 0;
+    function peek() { return text.charAt(pos); }
+    function parseExpr() {
+      var value = parseTerm();
+      while (peek() === '+' || peek() === '-') {
+        var op = text.charAt(pos++);
+        var rhs = parseTerm();
+        if (value === null || rhs === null) return null;
+        value = op === '+' ? value + rhs : value - rhs;
+      }
+      return value;
+    }
+    function parseTerm() {
+      var value = parseFactor();
+      while (peek() === '*' || peek() === '/' || peek() === '%') {
+        var op = text.charAt(pos++);
+        var rhs = parseFactor();
+        if (value === null || rhs === null || (op !== '*' && rhs === 0)) return null;
+        value = op === '*' ? value * rhs : op === '/' ? value / rhs : value % rhs;
+      }
+      return value;
+    }
+    function parseFactor() {
+      if (peek() === '-') { pos++; var neg = parseFactor(); return neg === null ? null : -neg; }
+      if (peek() === '+') { pos++; return parseFactor(); }
+      if (peek() === '(') {
+        pos++;
+        var inner = parseExpr();
+        if (inner === null || peek() !== ')') return null;
+        pos++;
+        return inner;
+      }
+      var match = text.slice(pos).match(/^(\d+(\.\d+)?|\.\d+)/);
+      if (!match) return null;
+      pos += match[0].length;
+      return Number(match[0]);
+    }
+    var result = parseExpr();
+    if (result === null || pos !== text.length || !isFinite(result)) return null;
+    return Math.round(result * 1e10) / 1e10;
+  }
+
+  /* Palette customisation (GATE-style hide/show), persisted locally. */
+  var PALETTE_SETTINGS_KEY = 'inkforge.palette.hidden';
+  function visibleComponents(hidden) {
+    var set = {};
+    (hidden || []).forEach(function (name) { set[name] = true; });
+    return COMPONENTS.filter(function (c) { return !set[c.name]; });
+  }
+  function loadHiddenComponents() {
+    try {
+      var raw = global.localStorage && global.localStorage.getItem(PALETTE_SETTINGS_KEY);
+      var parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter(function (n) { return ALLOWED[n]; }) : [];
+    } catch (e) { return []; }
+  }
+  function saveHiddenComponents(hidden) {
+    try { if (global.localStorage) global.localStorage.setItem(PALETTE_SETTINGS_KEY, JSON.stringify(hidden || [])); } catch (e) { /* storage unavailable */ }
+  }
+
+  /* Cross-app hand-off: #import=<base64url utf8> carries a document from
+     GSpace/hub into InkForge without any token or server. */
+  function encodeHandoff(text) {
+    var bytes = new TextEncoder().encode(String(text || ''));
+    var binary = '';
+    bytes.forEach(function (b) { binary += String.fromCharCode(b); });
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function decodeHandoff(value) {
+    try {
+      var base64 = String(value || '').replace(/-/g, '+').replace(/_/g, '/');
+      while (base64.length % 4) base64 += '=';
+      var binary = atob(base64);
+      var bytes = new Uint8Array(binary.length);
+      for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    } catch (e) { return null; }
+  }
+
   /* ---------- overlay UI (insert menu / portfolio export / phone dock) ---------- */
 
   function el(tag, className, text) {
@@ -569,7 +702,7 @@
   function openInsertMenu(onInsert) {
     openOverlay('Insert MDX component', 'Allowlisted components only — preview renders them as safe cards, never as code.', function (body, close) {
       var grid = el('div', 'inkforge-insert-grid');
-      COMPONENTS.forEach(function (component) {
+      visibleComponents(loadHiddenComponents()).forEach(function (component) {
         var btn = el('button', 'inkforge-insert-item');
         btn.type = 'button';
         btn.appendChild(el('span', 'inkforge-insert-item__icon', component.icon));
@@ -584,6 +717,28 @@
         grid.appendChild(btn);
       });
       body.appendChild(grid);
+      var customise = el('details', 'inkforge-customise');
+      customise.appendChild(el('summary', null, 'Customise palette (hide/show components)'));
+      var toggles = el('div', 'inkforge-customise__list');
+      var hidden = loadHiddenComponents();
+      COMPONENTS.forEach(function (component) {
+        var label = el('label', 'inkforge-customise__item');
+        var box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = hidden.indexOf(component.name) === -1;
+        box.addEventListener('change', function () {
+          var current = loadHiddenComponents();
+          if (box.checked) current = current.filter(function (n) { return n !== component.name; });
+          else if (current.indexOf(component.name) === -1) current.push(component.name);
+          saveHiddenComponents(current);
+        });
+        label.appendChild(box);
+        label.appendChild(el('span', null, component.icon + ' ' + component.label));
+        toggles.appendChild(label);
+      });
+      customise.appendChild(toggles);
+      customise.appendChild(el('p', 'inkforge-customise__note', 'Reopen Insert to apply. Saved on this device only.'));
+      body.appendChild(customise);
     });
   }
 
@@ -633,6 +788,10 @@
       action('⧉ Copy frontmatter JSON', function () { copyText(result.frontmatterJson, function () { toast('Frontmatter JSON copied.', 'success'); }); });
       action('⧉ Copy .mdx', function () { copyText(result.mdx, function () { toast('MDX copied.', 'success'); }); });
       action('⧉ Copy .md', function () { copyText(result.markdown, function () { toast('Markdown copied.', 'success'); }); });
+      action('⧉ Copy hand-off link', function () {
+        var link = location.origin + location.pathname + '#import=' + encodeHandoff(options.source || '');
+        copyText(link, function () { toast('Hand-off link copied (' + link.length + ' chars). Opens this document in InkForge.', 'success'); });
+      });
       action('⧉ Copy embeds list', function () { copyText(result.embedsJson, function () { toast('Embeds list copied (' + result.embeds.length + ').', 'success'); }); });
       body.appendChild(actions);
 
@@ -709,6 +868,37 @@
   }
 
   if (typeof document !== 'undefined') {
+    document.addEventListener('click', function (event) {
+      var key = event.target && event.target.closest ? event.target.closest('[data-calc-key]') : null;
+      if (!key) return;
+      var calc = key.closest('.mdx-calc');
+      var display = calc && calc.querySelector('.mdx-calc__display');
+      if (!display) return;
+      var pressed = key.getAttribute('data-calc-key');
+      var current = display.textContent === '0' || display.textContent === 'Error' ? '' : display.textContent;
+      if (pressed === 'C') display.textContent = '0';
+      else if (pressed === '=') {
+        var result = evaluateExpression(current);
+        display.textContent = result === null ? 'Error' : String(result);
+      } else display.textContent = (current + pressed).slice(0, 40);
+    });
+    if (location.hash.indexOf('#import=') === 0) {
+      var imported = decodeHandoff(location.hash.slice('#import='.length));
+      if (imported != null) {
+        var attempts = 0;
+        var timer = setInterval(function () {
+          attempts++;
+          var actions = global.InkForgeActions || {};
+          if (actions.load) {
+            clearInterval(timer);
+            actions.load(imported, 'handoff.mdx');
+            history.replaceState(null, '', location.pathname + location.search);
+          } else if (attempts > 40) clearInterval(timer);
+        }, 250);
+      }
+    }
+  }
+  if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initDock);
     else initDock();
   }
@@ -728,6 +918,10 @@
     parseFrontmatter: parseFrontmatter,
     buildPortfolioExport: buildPortfolioExport,
     analyzeDocument: analyzeDocument,
+    evaluateExpression: evaluateExpression,
+    visibleComponents: visibleComponents,
+    encodeHandoff: encodeHandoff,
+    decodeHandoff: decodeHandoff,
     slugify: slugify,
     openInsertMenu: openInsertMenu,
     openPortfolioExport: openPortfolioExport,
