@@ -1231,3 +1231,22 @@ html, body { overscroll-behavior-y: none; }
 }
 @media (forced-colors: active) { .inkforge-mode-toggle button.is-on { outline: 2px solid Highlight; } }
 @media print { .inkforge-mode-toggle { display: none !important; } }
+
+/* v5.1 adaptive editor: phone write-first single pane (Write|Preview
+   toggle + swipe), tablet split optional, laptop split. Slash/palette
+   insertion unchanged. */
+.inkforge-pane-toggle { display: none; }
+@media (max-width: 760px) {
+  .inkforge-pane-toggle { display: inline-flex; }
+  .workspace-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .drag-divider { display: none !important; }
+  .app-shell.focus-editor .pane--preview { display: none !important; }
+  .app-shell.focus-preview .pane--editor { display: none !important; }
+  .pane--editor, .pane--preview { animation: inkforge-rise 320ms cubic-bezier(.22,1,.36,1) both; }
+  .topbar-center { display: none; }
+}
+@media (min-width: 761px) and (max-width: 1024px) {
+  .workspace-grid { gap: 0; }
+  .pane-header__eyebrow { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .pane--editor, .pane--preview { animation: none; } }

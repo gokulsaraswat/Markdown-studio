@@ -4610,6 +4610,21 @@
     if (window.InkForge) this.setState({ fileName: window.InkForge.modeFileName(this.state.fileName, mode) });
     this.showToast(mode === 'mdx' ? 'MDX mode — components + Portfolio export on.' : 'MD mode — plain Markdown.', 'success');
   };
+  MarkdownStudioApp.prototype.setActivePane = function (pane) {
+    this.setState({ activePane: pane === 'preview' ? 'preview' : 'editor', showPreview: true, zenMode: false });
+  };
+  MarkdownStudioApp.prototype.handlePaneTouchStart = function (event) {
+    var t = event.changedTouches && event.changedTouches[0];
+    this._paneTouchX = t ? t.clientX : null;
+  };
+  MarkdownStudioApp.prototype.handlePaneTouchEnd = function (event) {
+    var t = event.changedTouches && event.changedTouches[0];
+    if (!t || this._paneTouchX == null || window.innerWidth > 760) return;
+    var dx = t.clientX - this._paneTouchX;
+    this._paneTouchX = null;
+    if (Math.abs(dx) < 64) return;
+    this.setActivePane(dx < 0 ? 'preview' : 'editor');
+  };
   MarkdownStudioApp.prototype.openInkForgeInsert = function () {
     var self = this;
     if (!window.InkForge) { return; }
@@ -10694,9 +10709,19 @@
           })
         ])
       ),
+      e('span', { key: 'docMode', className: 'inkforge-mode-toggle', role: 'group', 'aria-label': 'Document mode' }, [
+        e('button', { key: 'md', type: 'button', className: this.inkForgeMode() === 'md' ? 'is-on' : '', 'aria-pressed': this.inkForgeMode() === 'md', title: 'Plain Markdown (guest OK)', onClick: this.setDocMode.bind(this, 'md') }, 'MD'),
+        e('button', { key: 'mdx', type: 'button', className: this.inkForgeMode() === 'mdx' ? 'is-on' : '', 'aria-pressed': this.inkForgeMode() === 'mdx', title: 'MDX components + Portfolio sync (sign-in required)', onClick: this.setDocMode.bind(this, 'mdx') }, 'MDX')
+      ]),
+      e('span', { key: 'paneMode', className: 'inkforge-mode-toggle inkforge-pane-toggle', role: 'group', 'aria-label': 'Write or preview' }, [
+        e('button', { key: 'write', type: 'button', className: this.state.activePane !== 'preview' ? 'is-on' : '', 'aria-pressed': this.state.activePane !== 'preview', title: 'Write (swipe right on phone)', onClick: this.setActivePane.bind(this, 'editor') }, 'Write'),
+        e('button', { key: 'preview', type: 'button', className: this.state.activePane === 'preview' ? 'is-on' : '', 'aria-pressed': this.state.activePane === 'preview', title: 'Preview (swipe left on phone)', onClick: this.setActivePane.bind(this, 'preview') }, 'Preview')
+      ]),
       e('div', { key: 'actions', className: 'topbar-actions topbar-actions--compact topbar-actions--patch8' }, [
         e(ActionButton, { key: 'open', onClick: this.handleOpenFile, label: 'Open', compact: true, icon: '↥', title: 'Open a markdown file (Ctrl/Cmd + O)' }),
         e(ActionButton, { key: 'save', onClick: this.handleSaveFile, label: 'Save', compact: true, primary: true, icon: '💾', title: 'Save current document (Ctrl/Cmd + S)' }),
+        e(ActionButton, { key: 'insertMdx', onClick: this.openInkForgeInsert, label: 'Insert', compact: true, icon: '＋', title: 'Insert MDX component (slash / palette also work)' }),
+        e(ActionButton, { key: 'portfolio', onClick: this.openInkForgePortfolio, label: 'Portfolio', compact: true, icon: '⇪', title: 'Export for Portfolio admin (.mdx + frontmatter)' }),
         e(ActionButton, { key: 'palette', onClick: this.openCommandPalette, label: 'Palette', compact: true, icon: '⌘', title: 'Open command palette (Ctrl/Cmd + P)' }),
         e(ActionButton, { key: 'theme', onClick: this.handleThemeToggle, label: this.state.theme === 'dark' ? 'Light' : 'Dark', compact: true, icon: this.state.theme === 'dark' ? '☀' : '☾', title: 'Toggle light and dark themes' })
       ])
@@ -12362,7 +12387,7 @@
       e('div', { key: 'frame', className: 'app-frame' }, [
         this.renderHeader(),
         this.renderToolbar(),
-        e('main', { key: 'workspace', className: 'workspace-wrap' }, [
+        e('main', { key: 'workspace', className: 'workspace-wrap', onTouchStart: this.handlePaneTouchStart.bind(this), onTouchEnd: this.handlePaneTouchEnd.bind(this) }, [
           e('div', {
             key: 'grid',
             ref: function (node) { this.layoutRef = node; }.bind(this),
