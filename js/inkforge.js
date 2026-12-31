@@ -1241,6 +1241,20 @@
     if (n(s.tasksTotal)) parts.push('tasks ' + n(s.tasksDone) + '/' + n(s.tasksTotal));
     return (head ? head + ' — ' : '') + parts.join(' · ');
   }
+  /* Copy-ready heading outline (indented by level); fenced code and
+     frontmatter never contribute headings. Junk input -> ''. */
+  function documentOutline(source) {
+    var text = String(source == null ? '' : source).slice(0, 2000000);
+    var body = text;
+    try { var fm = parseFrontmatter(text); if (fm && typeof fm.body === 'string') body = fm.body; } catch (e) {}
+    var prose = body.replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1[ \t]*$/gm, '');
+    var out = [];
+    prose.split('\n').forEach(function (line) {
+      var m = line.match(/^(#{1,6})[ \t]+(.+?)\s*#*\s*$/);
+      if (m) out.push(new Array(m[1].length).join('  ') + '- ' + m[2].replace(/\s+/g, ' ').trim().slice(0, 160));
+    });
+    return out.join('\n');
+  }
   function loadPaletteList(key) {
     try {
       var raw = global.localStorage && global.localStorage.getItem(key);
@@ -1595,6 +1609,7 @@
         copyText(link, function (ok) { toast(ok ? 'Hand-off link copied (' + link.length + ' chars). Opens this document in InkForge.' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); });
       });
       action('⧉ Copy embeds list', function () { copyText(result.embedsJson, function (ok) { toast(ok ? 'Embeds list copied (' + result.embeds.length + ').' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
+      action('⧉ Copy outline', function () { var outline = documentOutline(options.source || ''); if (!outline) { toast('No headings yet — add ## sections first.', 'error'); return; } copyText(outline, function (ok) { toast(ok ? 'Outline copied (' + outline.split('\n').length + ' headings).' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
       action('⧉ Copy insights summary', function () { copyText(formatInsightsSummary(documentInsights(options.source || ''), result.frontmatter && result.frontmatter.title), function (ok) { toast(ok ? 'Insights summary copied.' : 'Copy failed — clipboard unavailable in this browser.', ok ? 'success' : 'error'); }); });
       body.appendChild(actions);
 
@@ -1757,6 +1772,7 @@
     filterComponents: filterComponents,
     documentInsights: documentInsights,
     formatInsightsSummary: formatInsightsSummary,
+    documentOutline: documentOutline,
     encodeHandoff: encodeHandoff,
     decodeHandoff: decodeHandoff,
     slugify: slugify,
