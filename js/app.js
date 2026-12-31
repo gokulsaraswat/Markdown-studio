@@ -4656,7 +4656,7 @@
     // Swipes that begin on a horizontally scrollable surface (toolbar,
     // code, tables, chip rows) belong to that surface, not pane switch.
     var blocked = event.target && event.target.closest &&
-      event.target.closest('.toolbar-panel, pre, table, .inkforge-blocks, .inkforge-palette-chips, .inkforge-blocks__actions, input, select, a, button, [contenteditable="true"], .inkforge-backdrop, .modal-backdrop, .inkforge-dock, .app-statusbar, .drag-divider');
+      event.target.closest('.toolbar-panel, pre, table, .inkforge-blocks, .inkforge-palette-chips, .inkforge-blocks__actions, .findbar, .selection-toolbar, .slash-menu, input, select, a, button, [contenteditable="true"], .inkforge-backdrop, .modal-backdrop, .command-backdrop, .inkforge-dock, .app-statusbar, .drag-divider');
     // A live text selection means the finger is selecting, not swiping.
     var sel = window.getSelection && window.getSelection();
     var selecting = !!(sel && !sel.isCollapsed && String(sel).length);
@@ -4728,14 +4728,15 @@
     if (!this._shortcutBound) { this._shortcutBound = true; var self = this;
       window.addEventListener('keydown', function (event) {
         var tag = event.target && event.target.tagName;
-        if (event.key === '?' && tag !== 'INPUT' && tag !== 'TEXTAREA') { self.setState({ shortcutsOpen: true }); return; }
+        var typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (event.target && event.target.isContentEditable);
+        if (event.key === '?' && !typing) { self.setState({ shortcutsOpen: true }); return; }
         if (!event.altKey || event.ctrlKey || event.metaKey) return;
         var k = String(event.key || '').toLowerCase();
         if (k === 'b') { event.preventDefault(); self.openBlockEditor(); }
         else if (k === 'w') { event.preventDefault(); self.setPaneSingle('editor'); }
         else if (k === 'v') { event.preventDefault(); self.setPaneSingle('preview'); }
-        else if (k === 'p') { event.preventDefault(); window.print(); }
-        else if (k === 't') { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' });
+        else if (k === 'p' && !typing) { event.preventDefault(); window.print(); }
+        else if (k === 't' && !typing) { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' });
           if (self.previewRef) self.previewRef.scrollTo({ top: 0, behavior: 'smooth' });
           if (self.editorRef) self.editorRef.scrollTo({ top: 0, behavior: 'smooth' }); }
       });

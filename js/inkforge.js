@@ -1662,7 +1662,7 @@
             }],
            ['⧉', 'Duplicate block', function () { blocks = duplicateBlock(blocks, i); shown = Math.max(shown, i + 2); focusIndex = i + 1; render(); }],
            ['↑', 'Move block up', function () { blocks = moveBlock(blocks, i, i - 1); focusIndex = i - 1; render(); }],
-           ['↓', 'Move block down', function () { blocks = moveBlock(blocks, i, i + 1); focusIndex = i + 1; render(); }]]
+           ['↓', 'Move block down', function () { blocks = moveBlock(blocks, i, i + 1); shown = Math.max(shown, i + 2); focusIndex = i + 1; render(); }]]
           .forEach(function (cfg) {
             var btn = el('button', 'inkforge-block__move', cfg[0]);
             btn.type = 'button'; btn.title = cfg[1]; btn.setAttribute('aria-label', cfg[1]);
@@ -1685,7 +1685,7 @@
             e.preventDefault();
             var to = i + (e.key === 'ArrowUp' ? -1 : 1);
             if (to < 0 || to >= blocks.length) return;
-            blocks = moveBlock(blocks, i, to); focusIndex = to; render();
+            blocks = moveBlock(blocks, i, to); shown = Math.max(shown, to + 1); focusIndex = to; render();
           });
           row.appendChild(head); row.appendChild(area);
           list.appendChild(row);

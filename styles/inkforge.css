@@ -1450,3 +1450,15 @@ html, body { overflow-x: clip; }
   .selection-toolbar > * { flex: 0 0 auto; }
 }
 @media print { .findbar, .selection-toolbar { display: none !important; } }
+
+/* Human-eye next3: toolbar panel dvh (last vh surface), touch targets
+   for Write|Preview + toolbar on coarse pointers (36/38px was hard to
+   tap on tablet), toast above sheets so copy/save feedback is seen. */
+@media (max-width: 1200px), (max-height: 900px) {
+  .toolbar-panel--patch8 { max-height: min(66dvh, calc(100dvh - 220px)); }
+}
+@media (pointer: coarse) {
+  .view-segment__btn, .toolbar-btn, .toolbar-menubar--patch8 .toolbar-btn { min-height: 44px; }
+}
+.toast-wrap { z-index: 130; }
+@media print { .toast-wrap { display: none !important; } }
