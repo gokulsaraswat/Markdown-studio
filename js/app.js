@@ -4602,6 +4602,13 @@
 
   /* ===== InkForge: MDX insert menu + Export for Portfolio ===== */
   MarkdownStudioApp.prototype.inkForgeMode = function () {
+    // An explicit MD|MDX tap wins over content sniffing: a .md file that
+    // still contains <Callout> text must read MD (toggle truthful), not
+    // bounce back to MDX. Override is keyed to the file base name, so
+    // opening a different document re-derives from name/content.
+    var o = this.state.docModeOverride;
+    var base = String(this.state.fileName || 'untitled.md').replace(/\.(md|mdx|markdown|txt)$/i, '');
+    if (o && o.base === base && (o.mode === 'md' || o.mode === 'mdx')) return o.mode;
     return window.InkForge ? window.InkForge.docMode(this.state.fileName, this.state.markdown) : 'md';
   };
   MarkdownStudioApp.prototype.requireMdxLogin = function () {
@@ -4613,8 +4620,13 @@
   };
   MarkdownStudioApp.prototype.setDocMode = function (mode) {
     if (mode === 'mdx' && !this.requireMdxLogin()) return;
-    if (window.InkForge) this.setState({ fileName: window.InkForge.modeFileName(this.state.fileName, mode) });
-    this.showToast(mode === 'mdx' ? 'MDX mode — components + Portfolio export on.' : 'MD mode — plain Markdown.', 'success');
+    var nextName = window.InkForge ? window.InkForge.modeFileName(this.state.fileName, mode) : this.state.fileName;
+    var base = String(nextName || 'untitled.md').replace(/\.(md|mdx|markdown|txt)$/i, '');
+    this.setState({ fileName: nextName, docModeOverride: { mode: mode, base: base } });
+    var hasComponents = window.InkForge && window.InkForge.componentInventory(this.state.markdown).length > 0;
+    this.showToast(mode === 'mdx' ? 'MDX mode — components + Portfolio export on.'
+      : hasComponents ? 'MD mode — components stay in the file as plain text.'
+      : 'MD mode — plain Markdown.', 'success');
   };
   // Hover/click inside a pane only marks it active. It must NOT collapse
   // the tablet/laptop split (that made the other pane vanish on hover).
@@ -4625,7 +4637,9 @@
   // Explicit Write|Preview choice (toggle, phone swipe, Alt+W/V): single
   // pane on phone/tablet; Split segment restores side-by-side.
   MarkdownStudioApp.prototype.setPaneSingle = function (pane) {
-    this.setState({ activePane: pane === 'preview' ? 'preview' : 'editor', paneSingle: true, showPreview: true, zenMode: false });
+    // Laptop stays split: Alt+W/V there only marks the active pane, it
+    // must not arm single-pane for a later resize to tablet width.
+    this.setState({ activePane: pane === 'preview' ? 'preview' : 'editor', paneSingle: window.innerWidth <= 1024, showPreview: true, zenMode: false });
   };
   MarkdownStudioApp.prototype.notificationsOn = function () {
     try { return window.localStorage.getItem('inkforge_notifications') === 'on'; } catch (e) { return false; }

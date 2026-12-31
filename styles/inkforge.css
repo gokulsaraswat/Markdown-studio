@@ -1384,3 +1384,31 @@ html, body { overflow-x: clip; }
 }
 @media (prefers-reduced-motion: reduce) { .drag-divider { transition: none; } }
 @media print { .drag-divider { display: none !important; } }
+
+/* Human-eye topbar pass: brand + MD|MDX + Write|Preview + actions in
+   one nowrap row overflowed small phones (actions pushed offscreen).
+   Doc copy yields first; toggles stay reachable; actions scroll. */
+@media (max-width: 760px) {
+  .topbar-left, .topbar-doc-wrap { min-width: 0; flex: 0 1 auto; }
+  .topbar-doc-copy { min-width: 0; }
+  .topbar-doc-title { display: block; max-width: 7.5rem; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .topbar-doc-state { display: none; }
+  .inkforge-mode-toggle { flex: 0 0 auto; }
+  .inkforge-mode-toggle button { padding: 0 10px; }
+  .topbar-actions { flex: 1 1 0; min-width: 0; }
+}
+@media (max-width: 430px) {
+  .topbar-doc-copy { display: none; }
+  .inkforge-mode-toggle button { padding: 0 8px; font-size: 0.75rem; }
+}
+@media (min-width: 761px) and (max-width: 1180px) {
+  /* Tablet/small laptop: one-line action row scrolls, never wraps
+     into a second header row that eats writing height. */
+  .app-topbar { flex-wrap: nowrap; }
+  .topbar-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    min-width: 0; overscroll-behavior-x: contain; }
+  .topbar-actions::-webkit-scrollbar { display: none; }
+  .topbar-actions > * { flex: 0 0 auto; }
+  .topbar-left, .topbar-center { flex: 0 0 auto; min-width: 0; }
+}
